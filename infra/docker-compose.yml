@@ -1,0 +1,136 @@
+version: '3.8'
+
+networks:
+  movie_network:
+    driver: bridge
+
+volumes:
+  movie_postgres_data:
+  movie_neo4j_data:
+  movie_redis_data:
+
+services:
+  # 1. PostgreSQL
+  postgres:
+    image: postgres:16
+    container_name: movie_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${POSTGRES_PORT}:5432"
+    volumes:
+      - movie_postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d
+    networks:
+      - movie_network
+
+  # 2. Zookeeper
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: movie_zookeeper
+    restart: always
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - movie_network
+
+  # 3. Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: movie_kafka
+    restart: always
+    depends_on:
+      - zookeeper
+    ports:
+      - "${KAFKA_EXTERNAL_PORT}:9092"
+      - "${KAFKA_INTERNAL_PORT}:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: movie_zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:${KAFKA_INTERNAL_PORT},PLAINTEXT_HOST://0.0.0.0:${KAFKA_EXTERNAL_PORT}
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://movie_kafka:${KAFKA_INTERNAL_PORT},PLAINTEXT_HOST://localhost:${KAFKA_EXTERNAL_PORT}
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    networks:
+      - movie_network
+
+  # 3.1 Kafka Init (Auto create topics)
+  kafka-init:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: movie_kafka_init
+    depends_on:
+      - kafka
+    entrypoint: [ '/bin/sh', '-c' ]
+    command: |
+      "
+      echo -e 'Waiting for Kafka to be ready...'
+      # blocks until kafka is reachable
+      cub kafka-ready -b movie_kafka:${KAFKA_INTERNAL_PORT} 1 30
+      echo -e 'Creating kafka topics'
+      kafka-topics --bootstrap-server movie_kafka:${KAFKA_INTERNAL_PORT} --create --if-not-exists --topic user.registered --partitions 1 --replication-factor 1
+      kafka-topics --bootstrap-server movie_kafka:${KAFKA_INTERNAL_PORT} --create --if-not-exists --topic movie.clicked --partitions 1 --replication-factor 1
+      kafka-topics --bootstrap-server movie_kafka:${KAFKA_INTERNAL_PORT} --create --if-not-exists --topic movie.watched --partitions 1 --replication-factor 1
+      kafka-topics --bootstrap-server movie_kafka:${KAFKA_INTERNAL_PORT} --create --if-not-exists --topic movie.rated --partitions 1 --replication-factor 1
+      kafka-topics --bootstrap-server movie_kafka:${KAFKA_INTERNAL_PORT} --create --if-not-exists --topic recommendation.generated --partitions 1 --replication-factor 1
+      echo -e 'Successfully created the following topics:'
+      kafka-topics --bootstrap-server movie_kafka:${KAFKA_INTERNAL_PORT} --list
+      "
+    networks:
+      - movie_network
+
+  # 4. Kafka UI
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: movie_kafka_ui
+    restart: always
+    ports:
+      - "${KAFKA_UI_PORT}:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: movie_kafka:${KAFKA_INTERNAL_PORT}
+      KAFKA_CLUSTERS_0_ZOOKEEPER: movie_zookeeper:2181
+    depends_on:
+      - kafka
+    networks:
+      - movie_network
+
+  # 5. Redis
+  redis:
+    image: redis:7
+    container_name: movie_redis
+    restart: always
+    ports:
+      - "${REDIS_PORT}:6379"
+    volumes:
+      - movie_redis_data:/data
+    networks:
+      - movie_network
+
+  # 6. Neo4j
+  neo4j:
+    image: neo4j:5
+    container_name: movie_neo4j
+    restart: always
+    ports:
+      - "${NEO4J_HTTP_PORT}:7474"
+      - "${NEO4J_BOLT_PORT}:7687"
+    environment:
+      NEO4J_AUTH: ${NEO4J_USER}/${NEO4J_PASSWORD}
+      # Enable APOC plugin for Graph RAG
+      NEO4J_apoc_export_file_enabled: "true"
+      NEO4J_apoc_import_file_enabled: "true"
+      NEO4J_apoc_import_file_use__neo4j__config: "true"
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_dbms_security_procedures_unrestricted: "apoc.*"
+    volumes:
+      - movie_neo4j_data:/data
+    networks:
+      - movie_network
