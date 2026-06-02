@@ -8,6 +8,8 @@ Các thành phần được triển khai bao gồm:
 3. **Kafka UI**: Giao diện web quản lý Kafka.
 4. **Redis 7**: Cache server.
 5. **Neo4j 5**: Graph Database phục vụ Graph RAG Recommendation (tích hợp APOC plugin).
+6. **Recommendation Backend**: FastAPI service cho LightGCN + GraphRAG recommendation.
+7. **Prometheus + Grafana**: Observability starter cho recommendation backend.
 
 ---
 
@@ -103,3 +105,14 @@ Truy cập giao diện quản trị của Neo4j Graph Database.
 - **URL**: [http://localhost:7474](http://localhost:7474)
 - **Username mặc định**: `neo4j`
 - **Password**: `movie123456`
+
+### Recommendation Backend
+FastAPI recommendation service chạy cùng Postgres/Redis trong compose.
+- **URL**: [http://localhost:8001](http://localhost:8001)
+- **Docs**: [http://localhost:8001/docs](http://localhost:8001/docs)
+- **Readiness**: [http://localhost:8001/readyz](http://localhost:8001/readyz)
+- **Metrics**: [http://localhost:8001/metrics](http://localhost:8001/metrics)
+
+### Prometheus / Grafana
+- **Prometheus**: [http://localhost:9090](http://localhost:9090)
+- **Grafana**: [http://localhost:3001](http://localhost:3001)

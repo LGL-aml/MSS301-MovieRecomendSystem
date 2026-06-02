@@ -1,0 +1,52 @@
+groups:
+  - name: recommendation-backend
+    rules:
+      - alert: RecommendationP95LatencyHigh
+        expr: histogram_quantile(0.95, sum(rate(recommendation_latency_seconds_bucket[5m])) by (le, route)) > 1.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Recommendation p95 latency is above budget
+      - alert: RecommendationErrorRateHigh
+        expr: sum(rate(recommendation_request_total{status=~"5.."}[5m])) / sum(rate(recommendation_request_total[5m])) > 0.02
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: Recommendation error rate is above 2%
+      - alert: RecommendationFallbackRateHigh
+        expr: sum(rate(recommendation_fallback_total[5m])) / sum(rate(recommendation_request_total{route="recommendations"}[5m])) > 0.20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Recommendation fallback rate is above 20%
+      - alert: RecommendationEmptyRateHigh
+        expr: sum(rate(recommendation_empty_result_total[5m])) / sum(rate(recommendation_request_total{route="recommendations"}[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Empty recommendation rate is above 5%
+      - alert: RecommendationCacheHitRatioLow
+        expr: sum(rate(recommendation_cache_hit_total[5m])) / (sum(rate(recommendation_cache_hit_total[5m])) + sum(rate(recommendation_cache_miss_total[5m]))) < 0.50
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Recommendation cache hit ratio is below 50%
+      - alert: RecommendationGraphLatencySpike
+        expr: histogram_quantile(0.95, sum(rate(recommendation_graph_latency_seconds_bucket[5m])) by (le)) > 1.0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: GraphRAG latency spike detected
+      - alert: RecommendationRateLimitSpike
+        expr: sum(rate(recommendation_rate_limited_total[5m])) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Rate limit spike detected

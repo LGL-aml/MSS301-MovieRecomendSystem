@@ -1,0 +1,76 @@
+{
+  "title": "Recommendation Backend",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "title": "Request rate by route",
+      "type": "timeseries",
+      "targets": [{"expr": "sum(rate(recommendation_request_total[5m])) by (route)"}]
+    },
+    {
+      "title": "p95/p99 latency by route",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(recommendation_latency_seconds_bucket[5m])) by (le, route))"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(recommendation_latency_seconds_bucket[5m])) by (le, route))"
+        }
+      ]
+    },
+    {
+      "title": "Error rate",
+      "type": "timeseries",
+      "targets": [{"expr": "sum(rate(recommendation_request_total{status=~\"5..\"}[5m]))"}]
+    },
+    {
+      "title": "Cache hit ratio",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum(rate(recommendation_cache_hit_total[5m])) / (sum(rate(recommendation_cache_hit_total[5m])) + sum(rate(recommendation_cache_miss_total[5m])))"
+        }
+      ]
+    },
+    {
+      "title": "Fallback rate",
+      "type": "timeseries",
+      "targets": [{"expr": "sum(rate(recommendation_fallback_total[5m])) by (route, reason)"}]
+    },
+    {
+      "title": "Empty recommendation rate",
+      "type": "timeseries",
+      "targets": [{"expr": "sum(rate(recommendation_empty_result_total[5m])) by (route)"}]
+    },
+    {
+      "title": "Graph latency",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(recommendation_graph_latency_seconds_bucket[5m])) by (le))"
+        }
+      ]
+    },
+    {
+      "title": "Model latency",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(recommendation_model_latency_seconds_bucket[5m])) by (le))"
+        }
+      ]
+    },
+    {
+      "title": "Filter drop count",
+      "type": "timeseries",
+      "targets": [{"expr": "sum(rate(recommendation_filter_drop_total[5m])) by (filter_name)"}]
+    },
+    {
+      "title": "Feedback events by type",
+      "type": "timeseries",
+      "targets": [{"expr": "sum(rate(recommendation_feedback_event_total[5m])) by (event_type)"}]
+    }
+  ]
+}

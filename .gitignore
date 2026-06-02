@@ -34,3 +34,14 @@ build/
 
 ### environment variables ###
 .env
+
+### Python / recommendation backend ###
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.egg-info/
+recommendation_backend/artifacts/datasets/
+recommendation_backend/artifacts/models/
+recommendation_backend/load_test_results/

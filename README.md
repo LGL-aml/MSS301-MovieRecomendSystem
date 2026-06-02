@@ -5,6 +5,7 @@ This project includes the core microservices for the Movie Platform:
 2. `user-service` (Port 8082): User profile management, listens to `user.registered` event from Kafka.
 3. `api-gateway` (Port 8080): Routes requests to underlying microservices and handles CORS.
 4. `discovery-server` (Port 8761): Netflix Eureka for service registry (Optional).
+5. `recommendation_backend` (Port 8001): Production-oriented staging backend for LightGCN + GraphRAG movie recommendations.
 
 ## Prerequisites
 
@@ -53,6 +54,49 @@ This project includes the core microservices for the Movie Platform:
    - `iam-service`: `cd iam-service && ./mvnw spring-boot:run`
    - `user-service`: `cd user-service && ./mvnw spring-boot:run`
    - `api-gateway`: `cd api-gateway && ./mvnw spring-boot:run`
+   - `recommendation_backend`: `cd recommendation_backend && uvicorn app.main:app --reload --port 8001`
+
+## Recommendation Backend
+
+The Python FastAPI recommender service has been ported into this backend
+monorepo under `recommendation_backend/`.
+
+Current claim: **production-oriented staging backend**, not production-ready.
+It includes Redis-capable cache/rate limit, Postgres-backed knowledge graph
+tables, model promote/rollback CLI, online feedback logging, Prometheus metrics,
+Locust load-test scaffolding, and Grafana/alerting assets. It still needs a real
+staging deployment, p95/p99 load-test report, and verified observability before
+any production-ready claim.
+
+Local run:
+
+```bash
+cd recommendation_backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.example .env
+uvicorn app.main:app --reload --port 8001
+```
+
+Infra run:
+
+```bash
+cd infra
+docker compose up -d postgres redis recommendation-backend prometheus grafana
+```
+
+Main endpoints:
+
+```http
+GET /recommendations/home?user_id=u123&limit=20
+GET /recommendations/trending?limit=20
+GET /recommendations/similar?movie_id=m1&limit=20
+POST /recommendations/rerank
+POST /recommendations/feedback
+GET /metrics
+GET /readyz
+```
 
 ## Swagger / OpenAPI Docs
 

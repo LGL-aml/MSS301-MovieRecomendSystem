@@ -134,3 +134,56 @@ services:
       - movie_neo4j_data:/data
     networks:
       - movie_network
+
+  # 7. Recommendation Backend (Python FastAPI)
+  recommendation-backend:
+    build:
+      context: ../recommendation_backend
+    container_name: movie_recommendation_backend
+    restart: always
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@movie_postgres:5432/movie_recommendation_db
+      REDIS_URL: redis://movie_redis:6379/0
+      RECOMMENDER_AUTH_ENABLED: ${RECOMMENDER_AUTH_ENABLED:-false}
+      RECOMMENDER_API_TOKEN: ${RECOMMENDER_API_TOKEN:-change-me}
+      RECOMMENDER_CACHE_ENABLED: ${RECOMMENDER_CACHE_ENABLED:-true}
+      RECOMMENDER_CACHE_BACKEND: ${RECOMMENDER_CACHE_BACKEND:-memory}
+      RECOMMENDER_RATE_LIMIT_ENABLED: ${RECOMMENDER_RATE_LIMIT_ENABLED:-true}
+      RECOMMENDER_RATE_LIMIT_BACKEND: ${RECOMMENDER_RATE_LIMIT_BACKEND:-memory}
+      GRAPH_RAG_ENABLED: ${GRAPH_RAG_ENABLED:-false}
+      KNOWLEDGE_GRAPH_BACKEND: ${KNOWLEDGE_GRAPH_BACKEND:-memory}
+    ports:
+      - "${RECOMMENDATION_BACKEND_PORT:-8001}:8001"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - movie_network
+
+  # 8. Prometheus
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: movie_prometheus
+    restart: always
+    volumes:
+      - ../recommendation_backend/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../recommendation_backend/observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      - recommendation-backend
+    networks:
+      - movie_network
+
+  # 9. Grafana
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: movie_grafana
+    restart: always
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - movie_network
