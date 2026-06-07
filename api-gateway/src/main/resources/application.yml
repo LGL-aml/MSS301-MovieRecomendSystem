@@ -13,8 +13,8 @@ spring:
           predicates:
             - Path=/api/iam/**
 
-        - id: user-service
-          uri: lb://user-service
+        - id: core-service
+          uri: lb://core-service
           predicates:
             - Path=/api/users/**
 
@@ -25,12 +25,12 @@ spring:
           filters:
             - RewritePath=/iam-service/v3/api-docs, /v3/api-docs
 
-        - id: user-service-docs
-          uri: lb://user-service
+        - id: core-service-docs
+          uri: lb://core-service
           predicates:
-            - Path=/user-service/v3/api-docs
+            - Path=/core-service/v3/api-docs
           filters:
-            - RewritePath=/user-service/v3/api-docs, /v3/api-docs
+            - RewritePath=/core-service/v3/api-docs, /v3/api-docs
 
       globalcors:
         cors-configurations:
@@ -70,5 +70,5 @@ springdoc:
     urls:
       - name: iam-service
         url: /iam-service/v3/api-docs
-      - name: user-service
-        url: /user-service/v3/api-docs
+      - name: core-service
+        url: /core-service/v3/api-docs
