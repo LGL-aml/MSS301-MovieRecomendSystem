@@ -13,10 +13,17 @@ spring:
           predicates:
             - Path=/api/iam/**
 
-        - id: user-service
-          uri: lb://user-service
+        - id: core-service
+          uri: lb://core-service
           predicates:
             - Path=/api/users/**
+
+        - id: recommendation-service
+          uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
+          predicates:
+            - Path=/api/recommendations/**
+          filters:
+            - RewritePath=/api/recommendations/(?<segment>.*), /recommendations/$\{segment}
 
         - id: iam-service-docs
           uri: lb://iam-service
@@ -25,12 +32,19 @@ spring:
           filters:
             - RewritePath=/iam-service/v3/api-docs, /v3/api-docs
 
-        - id: user-service-docs
-          uri: lb://user-service
+        - id: core-service-docs
+          uri: lb://core-service
           predicates:
-            - Path=/user-service/v3/api-docs
+            - Path=/core-service/v3/api-docs
           filters:
-            - RewritePath=/user-service/v3/api-docs, /v3/api-docs
+            - RewritePath=/core-service/v3/api-docs, /v3/api-docs
+
+        - id: recommendation-service-docs
+          uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
+          predicates:
+            - Path=/recommendation-service/v3/api-docs
+          filters:
+            - RewritePath=/recommendation-service/v3/api-docs, /openapi.json
 
       globalcors:
         cors-configurations:
@@ -70,5 +84,7 @@ springdoc:
     urls:
       - name: iam-service
         url: /iam-service/v3/api-docs
-      - name: user-service
-        url: /user-service/v3/api-docs
+      - name: core-service
+        url: /core-service/v3/api-docs
+      - name: recommendation-service
+        url: /recommendation-service/v3/api-docs
