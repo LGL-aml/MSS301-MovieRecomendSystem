@@ -303,6 +303,7 @@ services:
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
       - SPRING_REDIS_HOST=redis
       - SPRING_REDIS_PORT=6379
+      - RECOMMENDATION_SERVICE_URL=http://recommendation-service:8000
     depends_on:
       discovery-server:
         condition: service_healthy

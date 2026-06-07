@@ -18,6 +18,13 @@ spring:
           predicates:
             - Path=/api/users/**
 
+        - id: recommendation-service
+          uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
+          predicates:
+            - Path=/api/recommendations/**
+          filters:
+            - RewritePath=/api/recommendations/(?<segment>.*), /recommendations/$\{segment}
+
         - id: iam-service-docs
           uri: lb://iam-service
           predicates:
