@@ -39,6 +39,13 @@ spring:
           filters:
             - RewritePath=/core-service/v3/api-docs, /v3/api-docs
 
+        - id: recommendation-service-docs
+          uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
+          predicates:
+            - Path=/recommendation-service/v3/api-docs
+          filters:
+            - RewritePath=/recommendation-service/v3/api-docs, /openapi.json
+
       globalcors:
         cors-configurations:
           '[/**]':
@@ -79,3 +86,5 @@ springdoc:
         url: /iam-service/v3/api-docs
       - name: core-service
         url: /core-service/v3/api-docs
+      - name: recommendation-service
+        url: /recommendation-service/v3/api-docs
