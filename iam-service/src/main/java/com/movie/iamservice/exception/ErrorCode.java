@@ -10,6 +10,7 @@ public enum ErrorCode {
     INVALID_PASSWORD("Invalid password", HttpStatus.UNAUTHORIZED),
     UNAUTHORIZED("Unauthorized", HttpStatus.UNAUTHORIZED),
     TOKEN_INVALID("Invalid or expired token", HttpStatus.UNAUTHORIZED),
+    INVALID_STATUS("Invalid status value", HttpStatus.BAD_REQUEST),
     INTERNAL_SERVER_ERROR("Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final String message;

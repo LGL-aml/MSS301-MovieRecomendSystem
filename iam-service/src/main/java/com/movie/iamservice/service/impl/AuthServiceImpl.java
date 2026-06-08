@@ -14,6 +14,7 @@ import com.movie.iamservice.enums.RoleName;
 import com.movie.iamservice.exception.AppException;
 import com.movie.iamservice.exception.ErrorCode;
 import com.movie.iamservice.kafka.event.UserRegisteredEvent;
+import com.movie.iamservice.kafka.event.UserStatusChangedEvent;
 import com.movie.iamservice.kafka.producer.UserEventProducer;
 import com.movie.iamservice.mapper.AccountMapper;
 import com.movie.iamservice.repository.AccountRepository;
@@ -171,5 +172,29 @@ public class AuthServiceImpl implements AuthService {
                 .email(account.getEmail())
                 .roles(new HashSet<>(roleNames))
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public void updateAccountStatus(java.util.UUID accountId, String statusStr) {
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+        AccountStatus newStatus;
+        try {
+            newStatus = AccountStatus.valueOf(statusStr.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new AppException(ErrorCode.INVALID_STATUS);
+        }
+
+        account.setStatus(newStatus);
+        accountRepository.save(account);
+
+        // Send Kafka event to sync with user-service
+        UserStatusChangedEvent event = UserStatusChangedEvent.builder()
+                .accountId(accountId)
+                .status(newStatus.name())
+                .build();
+        userEventProducer.sendUserStatusChangedEvent(event);
     }
 }

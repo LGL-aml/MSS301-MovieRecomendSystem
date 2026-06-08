@@ -67,6 +67,14 @@ public class UserProfileController {
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
 
+    @GetMapping("/admin/profiles")
+    @Operation(summary = "Get all users for admin dashboard")
+    public ResponseEntity<ApiResponse<Page<UserProfileResponse>>> getAdminProfiles(Pageable pageable) {
+        JwtUserContext.verifyAdminRole();
+        Page<UserProfileResponse> response = userProfileService.getAllUsers(pageable);
+        return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
     @GetMapping("/search")
     @Operation(summary = "Search users by keyword")
     public ResponseEntity<ApiResponse<Page<UserProfileResponse>>> searchUsers(

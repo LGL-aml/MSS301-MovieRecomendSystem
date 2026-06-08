@@ -6,7 +6,7 @@ spring:
     name: core-service
   datasource:
     url: jdbc:postgresql://localhost:5432/moviedb
-    username: root
+    username: postgres
     password: password
   data:
     mongodb:

@@ -13,4 +13,5 @@ public interface AuthService {
     AuthResponse login(LoginRequest request);
     TokenValidationResponse validateToken(TokenValidationRequest request);
     AuthResponse refreshToken(RefreshTokenRequest request);
+    void updateAccountStatus(java.util.UUID accountId, String status);
 }

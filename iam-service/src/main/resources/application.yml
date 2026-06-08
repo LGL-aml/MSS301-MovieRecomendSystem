@@ -5,8 +5,8 @@ spring:
   application:
     name: iam-service
   datasource:
-    url: jdbc:postgresql://localhost:5432/moviedb
-    username: root
+    url: jdbc:postgresql://localhost:5432/iam_db
+    username: postgres
     password: password
   jpa:
     hibernate:
