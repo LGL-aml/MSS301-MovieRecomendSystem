@@ -15,4 +15,12 @@ public class KafkaProducerConfig {
                 .replicas(1)
                 .build();
     }
+
+    @Bean
+    public NewTopic userStatusChangedTopic() {
+        return TopicBuilder.name("user.status.changed")
+                .partitions(1)
+                .replicas(1)
+                .build();
+    }
 }

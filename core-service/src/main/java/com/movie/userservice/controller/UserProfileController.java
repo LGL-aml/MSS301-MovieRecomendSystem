@@ -2,6 +2,7 @@ package com.movie.userservice.controller;
 
 import com.movie.userservice.dto.request.UpdateUserProfileRequest;
 import com.movie.userservice.dto.request.UpdateUserStatusRequest;
+import com.movie.userservice.dto.response.AdminUserStatsResponse;
 import com.movie.userservice.dto.response.ApiResponse;
 import com.movie.userservice.dto.response.UserProfileResponse;
 import com.movie.userservice.service.UserProfileService;
@@ -75,11 +76,20 @@ public class UserProfileController {
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
 
+    @GetMapping("/admin/stats")
+    @Operation(summary = "Get user statistics for admin dashboard")
+    public ResponseEntity<ApiResponse<AdminUserStatsResponse>> getAdminStats() {
+        JwtUserContext.verifyAdminRole();
+        AdminUserStatsResponse response = userProfileService.getAdminStats();
+        return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
     @GetMapping("/search")
     @Operation(summary = "Search users by keyword")
     public ResponseEntity<ApiResponse<Page<UserProfileResponse>>> searchUsers(
             @RequestParam String keyword,
             Pageable pageable) {
+        JwtUserContext.verifyAdminRole();
         Page<UserProfileResponse> response = userProfileService.searchUsers(keyword, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }

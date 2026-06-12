@@ -1,0 +1,105 @@
+package com.movie.userservice.repository;
+
+import com.movie.userservice.entity.Movie;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.Collection;
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+public interface MovieRepository extends JpaRepository<Movie, UUID> {
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    Page<Movie> findAllByOrderByReleaseRankDesc(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    Page<Movie> findAllByOrderByPopularityScoreDescReleaseRankDesc(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    Page<Movie> findByCountriesSlugOrderByPopularityScoreDescReleaseRankDesc(String countrySlug, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    Page<Movie> findByCategoriesSlugOrderByPopularityScoreDescReleaseRankDesc(String categorySlug, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    Optional<Movie> findBySlug(String slug);
+
+    boolean existsBySlug(String slug);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    Page<Movie> findByTmdbTypeOrderByPopularityScoreDescReleaseRankDesc(String tmdbType, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    @Query(
+            value = """
+                    select distinct m from Movie m
+                    where lower(m.name) like lower(concat('%', :keyword, '%'))
+                       or lower(m.originName) like lower(concat('%', :keyword, '%'))
+                       or lower(coalesce(m.content, '')) like lower(concat('%', :keyword, '%'))
+                       or exists (
+                            select 1 from m.categories c
+                            where lower(c.name) like lower(concat('%', :keyword, '%'))
+                               or lower(c.slug) like lower(concat('%', :keyword, '%'))
+                       )
+                       or exists (
+                            select 1 from m.countries c
+                            where lower(c.name) like lower(concat('%', :keyword, '%'))
+                               or lower(c.slug) like lower(concat('%', :keyword, '%'))
+                       )
+                    order by m.popularityScore desc, m.releaseRank desc
+                    """,
+            countQuery = """
+                    select count(distinct m.id) from Movie m
+                    where lower(m.name) like lower(concat('%', :keyword, '%'))
+                       or lower(m.originName) like lower(concat('%', :keyword, '%'))
+                       or lower(coalesce(m.content, '')) like lower(concat('%', :keyword, '%'))
+                       or exists (
+                            select 1 from m.categories c
+                            where lower(c.name) like lower(concat('%', :keyword, '%'))
+                               or lower(c.slug) like lower(concat('%', :keyword, '%'))
+                       )
+                       or exists (
+                            select 1 from m.countries c
+                            where lower(c.name) like lower(concat('%', :keyword, '%'))
+                               or lower(c.slug) like lower(concat('%', :keyword, '%'))
+                       )
+                    """
+    )
+    Page<Movie> searchCatalog(@Param("keyword") String keyword, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    @Query(
+            value = """
+                    select distinct m from Movie m
+                    where :keyword = ''
+                       or lower(m.name) like lower(concat('%', :keyword, '%'))
+                       or lower(m.originName) like lower(concat('%', :keyword, '%'))
+                       or lower(coalesce(m.content, '')) like lower(concat('%', :keyword, '%'))
+                    """,
+            countQuery = """
+                    select count(distinct m.id) from Movie m
+                    where :keyword = ''
+                       or lower(m.name) like lower(concat('%', :keyword, '%'))
+                       or lower(m.originName) like lower(concat('%', :keyword, '%'))
+                       or lower(coalesce(m.content, '')) like lower(concat('%', :keyword, '%'))
+                    """
+    )
+    Page<Movie> searchAdminMovies(@Param("keyword") String keyword, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    Page<Movie> findDistinctByCategoriesSlugInAndSlugNotOrderByPopularityScoreDescReleaseRankDesc(
+            Collection<String> categorySlugs,
+            String slug,
+            Pageable pageable
+    );
+
+    @Query("select count(m.id) from Movie m join m.categories c where c.slug = :categorySlug")
+    long countByCategorySlug(@Param("categorySlug") String categorySlug);
+}

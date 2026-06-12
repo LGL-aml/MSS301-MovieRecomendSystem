@@ -7,63 +7,75 @@ spring:
 
   cloud:
     gateway:
-      routes:
-        - id: iam-service
-          uri: lb://iam-service
-          predicates:
-            - Path=/api/iam/**
+      server:
+        webflux:
+          routes:
+            - id: iam-service
+              uri: lb://iam-service
+              predicates:
+                - Path=/api/iam/**
 
-        - id: core-service
-          uri: lb://core-service
-          predicates:
-            - Path=/api/users/**
+            - id: core-service
+              uri: lb://core-service
+              predicates:
+                - Path=/api/users/**
 
-        - id: recommendation-service
-          uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
-          predicates:
-            - Path=/api/recommendations/**
-          filters:
-            - RewritePath=/api/recommendations/(?<segment>.*), /recommendations/$\{segment}
+            - id: core-service-movies
+              uri: lb://core-service
+              predicates:
+                - Path=/api/movies/**
 
-        - id: iam-service-docs
-          uri: lb://iam-service
-          predicates:
-            - Path=/iam-service/v3/api-docs
-          filters:
-            - RewritePath=/iam-service/v3/api-docs, /v3/api-docs
+            - id: core-service-categories
+              uri: lb://core-service
+              predicates:
+                - Path=/api/categories/**
 
-        - id: core-service-docs
-          uri: lb://core-service
-          predicates:
-            - Path=/core-service/v3/api-docs
-          filters:
-            - RewritePath=/core-service/v3/api-docs, /v3/api-docs
+            - id: recommendation-service
+              uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
+              predicates:
+                - Path=/api/recommendations/**
+              filters:
+                - RewritePath=/api/recommendations/(?<segment>.*), /recommendations/$\{segment}
 
-        - id: recommendation-service-docs
-          uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
-          predicates:
-            - Path=/recommendation-service/v3/api-docs
-          filters:
-            - RewritePath=/recommendation-service/v3/api-docs, /openapi.json
+            - id: iam-service-docs
+              uri: lb://iam-service
+              predicates:
+                - Path=/iam-service/v3/api-docs
+              filters:
+                - RewritePath=/iam-service/v3/api-docs, /v3/api-docs
 
-      globalcors:
-        cors-configurations:
-          '[/**]':
-            allowedOrigins:
-              - "http://localhost:3000"
-              - "http://localhost:8080"
-              - "http://localhost:8081"
-              - "http://localhost:8082"
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - PATCH
-              - DELETE
-              - OPTIONS
-            allowedHeaders:
-              - "*"
-            allowCredentials: true
+            - id: core-service-docs
+              uri: lb://core-service
+              predicates:
+                - Path=/core-service/v3/api-docs
+              filters:
+                - RewritePath=/core-service/v3/api-docs, /v3/api-docs
+
+            - id: recommendation-service-docs
+              uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
+              predicates:
+                - Path=/recommendation-service/v3/api-docs
+              filters:
+                - RewritePath=/recommendation-service/v3/api-docs, /openapi.json
+
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowedOrigins:
+                  - "http://localhost:3000"
+                  - "http://localhost:8080"
+                  - "http://localhost:8081"
+                  - "http://localhost:8082"
+                allowedMethods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowedHeaders:
+                  - "*"
+                allowCredentials: true
 
 eureka:
   client:

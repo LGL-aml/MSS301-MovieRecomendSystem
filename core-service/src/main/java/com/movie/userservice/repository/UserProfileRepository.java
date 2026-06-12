@@ -1,6 +1,7 @@
 package com.movie.userservice.repository;
 
 import com.movie.userservice.entity.UserProfile;
+import com.movie.userservice.dto.response.UserStatusCountProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,7 +18,11 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> 
     Optional<UserProfile> findByEmail(String email);
     boolean existsByAccountId(UUID accountId);
     boolean existsByEmail(String email);
+    long countByStatus(com.movie.userservice.enums.UserStatus status);
 
     @Query("SELECT u FROM UserProfile u WHERE LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%'))")
     Page<UserProfile> searchByKeyword(@Param("keyword") String keyword, Pageable pageable);
+
+    @Query("SELECT u.status AS status, COUNT(u) AS count FROM UserProfile u GROUP BY u.status")
+    java.util.List<UserStatusCountProjection> countGroupedByStatus();
 }

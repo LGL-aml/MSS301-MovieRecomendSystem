@@ -1,0 +1,25 @@
+package com.movie.userservice.dto.response;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.List;
+
+public record CatalogMovieResponse(
+        String slug,
+        String name,
+        @JsonProperty("origin_name") String originName,
+        String content,
+        @JsonProperty("poster_url") String posterUrl,
+        @JsonProperty("thumb_url") String thumbUrl,
+        @JsonProperty("trailer_url") String trailerUrl,
+        Integer year,
+        @JsonProperty("episode_current") String episodeCurrent,
+        @JsonProperty("episode_total") String episodeTotal,
+        String quality,
+        String lang,
+        String time,
+        List<CatalogMovieTaxonomyResponse> category,
+        List<CatalogMovieTaxonomyResponse> country,
+        CatalogMovieTmdbResponse tmdb
+) {
+}

@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
     USER_NOT_FOUND("User profile not found", HttpStatus.NOT_FOUND),
     USER_EXISTED("User profile already exists", HttpStatus.BAD_REQUEST),
+    CATALOG_NOT_FOUND("Catalog resource not found", HttpStatus.NOT_FOUND),
     UNAUTHORIZED("Unauthorized", HttpStatus.UNAUTHORIZED),
     INTERNAL_SERVER_ERROR("Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
 
