@@ -10,5 +10,7 @@ public interface AccountMapper {
     
     @Mapping(target = "accountId", source = "id")
     @Mapping(target = "fullName", ignore = true) // Set from request
+    @Mapping(target = "generatedPassword", ignore = true)
+    @Mapping(target = "roles", ignore = true)
     RegisterResponse toRegisterResponse(Account account);
 }

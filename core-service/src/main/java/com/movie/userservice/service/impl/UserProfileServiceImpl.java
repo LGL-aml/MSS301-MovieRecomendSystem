@@ -1,5 +1,6 @@
 package com.movie.userservice.service.impl;
 
+import com.movie.userservice.dto.request.AdminUpdateUserRequest;
 import com.movie.userservice.dto.request.CreateUserProfileRequest;
 import com.movie.userservice.dto.request.UpdateUserProfileRequest;
 import com.movie.userservice.dto.request.UpdateUserStatusRequest;
@@ -79,8 +80,33 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     @Override
+    @Transactional
+    public UserProfileResponse updateProfileByAdmin(UUID accountId, AdminUpdateUserRequest request) {
+        UserProfile userProfile = userProfileRepository.findByAccountId(accountId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+        userProfile.setFullName(request.getFullName().trim());
+        userProfile.setAvatarUrl(normalizeNullableText(request.getAvatarUrl()));
+        userProfile.setBio(normalizeNullableText(request.getBio()));
+        userProfile.setPhone(normalizeNullableText(request.getPhone()));
+        userProfile.setDateOfBirth(request.getDateOfBirth());
+        userProfile.setGender(request.getGender());
+        userProfile.setStatus(request.getStatus());
+
+        UserProfile updatedProfile = userProfileRepository.save(userProfile);
+        return userProfileMapper.toResponse(updatedProfile);
+    }
+
+    @Override
     public Page<UserProfileResponse> getAllUsers(Pageable pageable) {
         return userProfileRepository.findAll(pageable)
+                .map(userProfileMapper::toResponse);
+    }
+
+    @Override
+    public Page<UserProfileResponse> getAdminUsers(String keyword, UserStatus status, Pageable pageable) {
+        String normalizedKeyword = keyword == null ? "" : keyword.trim();
+        return userProfileRepository.findForAdmin(normalizedKeyword, status, pageable)
                 .map(userProfileMapper::toResponse);
     }
 
@@ -103,5 +129,14 @@ public class UserProfileServiceImpl implements UserProfileService {
                 .inactive(countsByStatus.getOrDefault(UserStatus.INACTIVE, 0L))
                 .banned(countsByStatus.getOrDefault(UserStatus.BANNED, 0L))
                 .build();
+    }
+
+    private String normalizeNullableText(String value) {
+        if (value == null) {
+            return null;
+        }
+
+        String normalized = value.trim();
+        return normalized.isEmpty() ? null : normalized;
     }
 }

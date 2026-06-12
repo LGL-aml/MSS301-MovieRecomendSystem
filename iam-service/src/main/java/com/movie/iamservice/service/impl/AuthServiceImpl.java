@@ -1,6 +1,7 @@
 package com.movie.iamservice.service.impl;
 
 import com.movie.iamservice.dto.request.LoginRequest;
+import com.movie.iamservice.dto.request.AdminCreateAccountRequest;
 import com.movie.iamservice.dto.request.RefreshTokenRequest;
 import com.movie.iamservice.dto.request.RegisterRequest;
 import com.movie.iamservice.dto.request.TokenValidationRequest;
@@ -33,13 +34,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
+    private static final String PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    private static final int GENERATED_PASSWORD_LENGTH = 12;
 
     private final AccountRepository accountRepository;
     private final RoleRepository roleRepository;
@@ -56,19 +62,40 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
-        if (accountRepository.existsByEmail(request.getEmail())) {
+        return createAccountInternal(request.getEmail(), request.getPassword(), request.getFullName(), null);
+    }
+
+    @Override
+    @Transactional
+    public RegisterResponse createAccountByAdmin(AdminCreateAccountRequest request) {
+        String generatedPassword = generateDefaultPassword(request.getFullName());
+        return createAccountInternal(
+                request.getEmail(),
+                generatedPassword,
+                request.getFullName(),
+                generatedPassword,
+                resolveRolesForAdminCreation(request.getRole())
+        );
+    }
+
+    private RegisterResponse createAccountInternal(String email, String rawPassword, String fullName, String generatedPassword) {
+        return createAccountInternal(email, rawPassword, fullName, generatedPassword, resolveRoles(Set.of(RoleName.USER)));
+    }
+
+    private RegisterResponse createAccountInternal(
+            String email,
+            String rawPassword,
+            String fullName,
+            String generatedPassword,
+            Set<Role> roles
+    ) {
+        if (accountRepository.existsByEmail(email)) {
             throw new AppException(ErrorCode.USER_EXISTED);
         }
 
-        Role userRole = roleRepository.findByName(RoleName.USER)
-                .orElseGet(() -> roleRepository.save(Role.builder().name(RoleName.USER).build()));
-
-        Set<Role> roles = new HashSet<>();
-        roles.add(userRole);
-
         Account account = Account.builder()
-                .email(request.getEmail())
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .email(email)
+                .passwordHash(passwordEncoder.encode(rawPassword))
                 .status(AccountStatus.ACTIVE)
                 .roles(roles)
                 .build();
@@ -76,18 +103,55 @@ public class AuthServiceImpl implements AuthService {
         Account savedAccount = accountRepository.save(account);
 
         RegisterResponse response = accountMapper.toRegisterResponse(savedAccount);
-        response.setFullName(request.getFullName());
+        response.setFullName(fullName);
+        response.setGeneratedPassword(generatedPassword);
+        response.setRoles(savedAccount.getRoles().stream()
+                .map(Role::getName)
+                .collect(Collectors.toCollection(LinkedHashSet::new)));
 
         // Send Kafka event to user-service
         UserRegisteredEvent event = UserRegisteredEvent.builder()
                 .accountId(savedAccount.getId())
                 .email(savedAccount.getEmail())
-                .fullName(request.getFullName())
+                .fullName(fullName)
                 .createdAt(savedAccount.getCreatedAt())
                 .build();
         userEventProducer.sendUserRegisteredEvent(event);
 
         return response;
+    }
+
+    private Set<Role> resolveRolesForAdminCreation(RoleName roleName) {
+        Set<RoleName> roleNames = roleName == RoleName.ADMIN
+                ? Set.of(RoleName.USER, RoleName.ADMIN)
+                : Set.of(RoleName.USER);
+        return resolveRoles(roleNames);
+    }
+
+    private Set<Role> resolveRoles(Set<RoleName> roleNames) {
+        Set<Role> resolvedRoles = new HashSet<>();
+        for (RoleName roleName : roleNames) {
+            Role role = roleRepository.findByName(roleName)
+                    .orElseGet(() -> roleRepository.save(Role.builder().name(roleName).build()));
+            resolvedRoles.add(role);
+        }
+        return resolvedRoles;
+    }
+
+    private String generateDefaultPassword(String fullName) {
+        String normalizedName = fullName == null ? "User" : fullName.trim();
+        String compactName = normalizedName.replaceAll("[^A-Za-z]", "");
+        String prefix = compactName.isEmpty() ? "User" : compactName.substring(0, Math.min(4, compactName.length()));
+        StringBuilder password = new StringBuilder(prefix.substring(0, 1).toUpperCase(Locale.ROOT))
+                .append(prefix.substring(1))
+                .append("!23");
+
+        Random random = new Random();
+        while (password.length() < GENERATED_PASSWORD_LENGTH) {
+            password.append(PASSWORD_CHARS.charAt(random.nextInt(PASSWORD_CHARS.length())));
+        }
+
+        return password.substring(0, GENERATED_PASSWORD_LENGTH);
     }
 
     @Override

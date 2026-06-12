@@ -1,10 +1,12 @@
 package com.movie.userservice.controller;
 
+import com.movie.userservice.dto.request.AdminUpdateUserRequest;
 import com.movie.userservice.dto.request.UpdateUserProfileRequest;
 import com.movie.userservice.dto.request.UpdateUserStatusRequest;
 import com.movie.userservice.dto.response.AdminUserStatsResponse;
 import com.movie.userservice.dto.response.ApiResponse;
 import com.movie.userservice.dto.response.UserProfileResponse;
+import com.movie.userservice.enums.UserStatus;
 import com.movie.userservice.service.UserProfileService;
 import com.movie.userservice.util.JwtUserContext;
 import io.swagger.v3.oas.annotations.Operation;
@@ -70,10 +72,31 @@ public class UserProfileController {
 
     @GetMapping("/admin/profiles")
     @Operation(summary = "Get all users for admin dashboard")
-    public ResponseEntity<ApiResponse<Page<UserProfileResponse>>> getAdminProfiles(Pageable pageable) {
+    public ResponseEntity<ApiResponse<Page<UserProfileResponse>>> getAdminProfiles(
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(required = false) UserStatus status,
+            Pageable pageable) {
         JwtUserContext.verifyAdminRole();
-        Page<UserProfileResponse> response = userProfileService.getAllUsers(pageable);
+        Page<UserProfileResponse> response = userProfileService.getAdminUsers(keyword, status, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
+    @GetMapping("/admin/profiles/{accountId}")
+    @Operation(summary = "Get one user profile for admin dashboard")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> getAdminProfile(@PathVariable UUID accountId) {
+        JwtUserContext.verifyAdminRole();
+        UserProfileResponse response = userProfileService.getProfileByAccountId(accountId);
+        return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
+    @PutMapping("/admin/profiles/{accountId}")
+    @Operation(summary = "Update one user profile for admin dashboard")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> updateAdminProfile(
+            @PathVariable UUID accountId,
+            @Valid @RequestBody AdminUpdateUserRequest request) {
+        JwtUserContext.verifyAdminRole();
+        UserProfileResponse response = userProfileService.updateProfileByAdmin(accountId, request);
+        return ResponseEntity.ok(ApiResponse.success(response, "User updated successfully"));
     }
 
     @GetMapping("/admin/stats")

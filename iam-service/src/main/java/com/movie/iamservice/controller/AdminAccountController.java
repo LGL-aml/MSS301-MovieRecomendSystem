@@ -1,10 +1,14 @@
 package com.movie.iamservice.controller;
 
+import com.movie.iamservice.dto.request.AdminCreateAccountRequest;
+import com.movie.iamservice.dto.request.RegisterRequest;
 import com.movie.iamservice.dto.request.UpdateStatusRequest;
 import com.movie.iamservice.dto.response.ApiResponse;
+import com.movie.iamservice.dto.response.RegisterResponse;
 import com.movie.iamservice.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,6 +23,16 @@ import java.util.UUID;
 public class AdminAccountController {
 
     private final AuthService authService;
+
+    @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Create account (ADMIN only)")
+    public ResponseEntity<ApiResponse<RegisterResponse>> createAccount(
+            @Valid @RequestBody AdminCreateAccountRequest request
+    ) {
+        RegisterResponse response = authService.createAccountByAdmin(request);
+        return ResponseEntity.ok(ApiResponse.success(response, "User created successfully"));
+    }
 
     @PutMapping("/{id}/status")
     @PreAuthorize("hasRole('ADMIN')")

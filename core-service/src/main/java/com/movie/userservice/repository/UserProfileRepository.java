@@ -1,5 +1,6 @@
 package com.movie.userservice.repository;
 
+import com.movie.userservice.enums.UserStatus;
 import com.movie.userservice.entity.UserProfile;
 import com.movie.userservice.dto.response.UserStatusCountProjection;
 import org.springframework.data.domain.Page;
@@ -19,6 +20,18 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> 
     boolean existsByAccountId(UUID accountId);
     boolean existsByEmail(String email);
     long countByStatus(com.movie.userservice.enums.UserStatus status);
+
+    @Query("""
+            SELECT u FROM UserProfile u
+            WHERE (:keyword = '' OR LOWER(COALESCE(u.fullName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:status IS NULL OR u.status = :status)
+            """)
+    Page<UserProfile> findForAdmin(
+            @Param("keyword") String keyword,
+            @Param("status") UserStatus status,
+            Pageable pageable
+    );
 
     @Query("SELECT u FROM UserProfile u WHERE LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%'))")
     Page<UserProfile> searchByKeyword(@Param("keyword") String keyword, Pageable pageable);
