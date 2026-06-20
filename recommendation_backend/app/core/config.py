@@ -42,7 +42,39 @@ class Settings(BaseSettings):
     min_ndcg_at_10: float = 0.05
     max_popularity_bias: float = 0.8
 
+    # Vault Configurations
+    vault_enabled: bool = False
+    vault_url: str = "http://localhost:8200"
+    vault_token: str = "my-root-token"
+    vault_path: str = "secret/data/recommendation-service"
+
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    if settings.vault_enabled:
+        try:
+            import hvac
+            client = hvac.Client(url=settings.vault_url, token=settings.vault_token)
+            if client.is_authenticated():
+                path = settings.vault_path
+                mount_point = "secret"
+                if path.startswith("secret/data/"):
+                    path = path[12:]
+                elif path.startswith("secret/"):
+                    path = path[7:]
+
+                response = client.secrets.kv.v2.read_secret_version(
+                    path=path,
+                    mount_point=mount_point
+                )
+                if response and "data" in response and "data" in response["data"]:
+                    secret_data = response["data"]["data"]
+                    for key, val in secret_data.items():
+                        lowered_key = key.lower()
+                        if hasattr(settings, lowered_key):
+                            setattr(settings, lowered_key, val)
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning(f"Failed to load secrets from Vault: {e}")
+    return settings

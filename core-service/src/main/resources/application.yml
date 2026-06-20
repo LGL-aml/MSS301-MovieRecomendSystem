@@ -4,6 +4,14 @@ server:
 spring:
   application:
     name: core-service
+
+  cloud:
+    vault:
+      enabled: ${SPRING_CLOUD_VAULT_ENABLED:false}
+      uri: ${SPRING_CLOUD_VAULT_URI:http://vault:8200}
+      authentication: TOKEN
+      token: ${SPRING_CLOUD_VAULT_TOKEN:my-root-token}
+
   datasource:
     url: jdbc:postgresql://localhost:5432/moviedb
     username: postgres
