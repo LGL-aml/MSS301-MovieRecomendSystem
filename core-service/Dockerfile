@@ -20,7 +20,13 @@ RUN mvn package -pl core-service -am -DskipTests -q
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
+# Download OpenTelemetry Javaagent for distributed tracing
+RUN apk add --no-cache wget && \
+    mkdir -p /opt && \
+    wget -O /opt/opentelemetry-javaagent.jar https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.4.0/opentelemetry-javaagent.jar
+
 RUN addgroup -S spring && adduser -S spring -G spring
+RUN chown -R spring:spring /opt
 USER spring
 
 COPY --from=build /workspace/core-service/target/*.jar app.jar
@@ -28,6 +34,7 @@ COPY --from=build /workspace/core-service/target/*.jar app.jar
 EXPOSE 8081
 
 ENTRYPOINT ["java", \
+  "-javaagent:/opt/opentelemetry-javaagent.jar", \
   "-Djava.security.egd=file:/dev/./urandom", \
   "-XX:+UseContainerSupport", \
   "-XX:MaxRAMPercentage=75.0", \
