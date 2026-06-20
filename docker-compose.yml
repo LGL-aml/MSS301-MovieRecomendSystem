@@ -237,6 +237,7 @@ services:
       - KC_DB_USERNAME=${POSTGRES_USER:-root}
       - KC_DB_PASSWORD=${POSTGRES_PASSWORD:-password}
       - KC_HEALTH_ENABLED=true
+      - KC_METRICS_ENABLED=true
     ports:
       - "8082:8080"
     volumes:
