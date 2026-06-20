@@ -5,15 +5,23 @@ spring:
   application:
     name: api-gateway
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI:http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs}
+
   cloud:
     gateway:
       server:
         webflux:
           routes:
-            - id: iam-service
-              uri: lb://iam-service
+            - id: keycloak-auth
+              uri: http://keycloak:8080
               predicates:
-                - Path=/api/iam/**
+                - Path=/api/iam/auth/**
+              filters:
+                - RewritePath=/api/iam/auth/(?<segment>.*), /realms/lauphim-realm/protocol/openid-connect/$\{segment}
 
             - id: core-service
               uri: lb://core-service

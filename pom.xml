@@ -20,7 +20,6 @@
     <modules>
         <module>api-gateway</module>
         <module>discovery-server</module>
-        <module>iam-service</module>
         <module>core-service</module>
     </modules>
 

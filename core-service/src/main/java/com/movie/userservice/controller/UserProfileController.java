@@ -32,7 +32,22 @@ public class UserProfileController {
     @Operation(summary = "Get current user profile")
     public ResponseEntity<ApiResponse<UserProfileResponse>> getMyProfile() {
         UUID accountId = JwtUserContext.getCurrentAccountId();
-        UserProfileResponse response = userProfileService.getProfileByAccountId(accountId);
+        UserProfileResponse response;
+        try {
+            response = userProfileService.getProfileByAccountId(accountId);
+        } catch (com.movie.userservice.exception.AppException e) {
+            if (e.getErrorCode() == com.movie.userservice.exception.ErrorCode.USER_NOT_FOUND) {
+                JwtUserContext.UserClaims claims = JwtUserContext.getCurrentUserClaims();
+                com.movie.userservice.dto.request.CreateUserProfileRequest createRequest = com.movie.userservice.dto.request.CreateUserProfileRequest.builder()
+                        .accountId(claims.getAccountId())
+                        .email(claims.getEmail() != null ? claims.getEmail() : "no-email@lauphim.com")
+                        .fullName(claims.getFullName() != null && !claims.getFullName().isEmpty() ? claims.getFullName() : "LauPhim User")
+                        .build();
+                response = userProfileService.createProfile(createRequest);
+            } else {
+                throw e;
+            }
+        }
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
 
