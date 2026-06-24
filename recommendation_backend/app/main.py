@@ -21,10 +21,39 @@ from app.recommendation_service.online_router import router as online_feedback_r
 from app.recommendation_service.router import router as recommendation_router
 
 
+def configure_otel(app: FastAPI) -> None:
+    try:
+        import os
+        from opentelemetry import trace
+        from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+        from opentelemetry.sdk.resources import SERVICE_NAME, Resource
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+        otel_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+        if not otel_endpoint:
+            return
+
+        resource = Resource(attributes={
+            SERVICE_NAME: os.getenv("OTEL_SERVICE_NAME", "recommendation-service")
+        })
+        provider = TracerProvider(resource=resource)
+        processor = BatchSpanProcessor(OTLPSpanExporter(endpoint=otel_endpoint, insecure=True))
+        provider.add_span_processor(processor)
+        trace.set_tracer_provider(provider)
+
+        FastAPIInstrumentor.instrument_app(app)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f"Failed to configure OpenTelemetry: {e}")
+
+
 def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(title="LauPhim Recommendation Backend", version="0.1.0")
     app.add_middleware(AuthAndRateLimitMiddleware)
+    configure_otel(app)
 
     @app.on_event("startup")
     def on_startup() -> None:

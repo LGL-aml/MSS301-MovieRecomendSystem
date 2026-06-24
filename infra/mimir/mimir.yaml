@@ -1,0 +1,30 @@
+target: all
+
+multitenancy_enabled: false
+
+server:
+  http_listen_port: 9000
+  grpc_listen_port: 9095
+
+common:
+  path_db: /data
+  storage:
+    backend: local
+    local:
+      directory: /data/blocks
+
+blocks_storage:
+  backend: local
+  local:
+    directory: /data/blocks
+  tsdb:
+    dir: /data/tsdb
+
+compactor:
+  data_dir: /data/compact
+  sharding_enabled: false
+
+distributor:
+  receivers:
+    prometheus:
+      enabled: true

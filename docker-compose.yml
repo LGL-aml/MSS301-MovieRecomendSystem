@@ -163,21 +163,87 @@ services:
   # ==========================================
   # MONITORING & OBSERVABILITY
   # ==========================================
-  prometheus:
-    image: prom/prometheus:v2.55.1
-    container_name: prometheus
+  mimir:
+    image: grafana/mimir:2.12.0
+    container_name: mimir
     restart: unless-stopped
+    command: ["-config.file=/etc/mimir/mimir.yaml"]
     volumes:
-      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./recommendation_backend/observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
-      - prometheus_data:/prometheus
+      - ./infra/mimir/mimir.yaml:/etc/mimir/mimir.yaml:ro
+      - mimir_data:/data
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "${PROMETHEUS_PORT:-9090}:9000"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  prometheus-agent:
+    image: prom/prometheus:v2.55.1
+    container_name: prometheus-agent
+    restart: unless-stopped
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=7d'
-      - '--web.enable-lifecycle'
+      - '--enable-feature=agent'
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      mimir:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  loki:
+    image: grafana/loki:3.0.0
+    container_name: loki
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    volumes:
+      - ./infra/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki_data:/data
+    ports:
+      - "3100:3100"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3100/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  tempo:
+    image: grafana/tempo:2.4.0
+    container_name: tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/tempo-config.yaml"]
+    volumes:
+      - ./infra/tempo/tempo-config.yaml:/etc/tempo/tempo-config.yaml:ro
+      - tempo_data:/data
+    ports:
+      - "3200:3200"
+      - "4317:4317"
+      - "4318:4318"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3200/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  promtail:
+    image: grafana/promtail:3.0.0
+    container_name: promtail
+    restart: unless-stopped
+    command: ["-config.file=/etc/promtail/promtail-config.yaml"]
+    volumes:
+      - ./infra/promtail/promtail-config.yaml:/etc/promtail/promtail-config.yaml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    depends_on:
+      - loki
     networks:
       - app-network
 
@@ -193,8 +259,14 @@ services:
       GF_USERS_ALLOW_SIGN_UP: 'false'
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
     depends_on:
-      - prometheus
+      mimir:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+      tempo:
+        condition: service_healthy
     networks:
       - app-network
 
@@ -225,39 +297,34 @@ services:
   # ==========================================
   # IAM SERVICE (Auth & JWT)
   # ==========================================
-  iam-service:
-    build:
-      context: .
-      dockerfile: iam-service/Dockerfile
-    image: mss301/iam-service:latest
-    container_name: iam-service
-    restart: unless-stopped
-    ports:
-      - "8082:8082"
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0.5
+    container_name: keycloak
+    command: start-dev --import-realm
     environment:
-      - SPRING_PROFILES_ACTIVE=docker
-      - SERVER_PORT=8082
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/${POSTGRES_DB:-moviedb}
-      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-root}
-      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-password}
-      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
-      - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
-      - APP_JWT_SECRET=${JWT_SECRET}
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin
+      - KC_DB=postgres
+      - KC_DB_URL=jdbc:postgresql://postgres:5432/movie_iam_db
+      - KC_DB_USERNAME=${POSTGRES_USER:-root}
+      - KC_DB_PASSWORD=${POSTGRES_PASSWORD:-password}
+      - KC_HEALTH_ENABLED=true
+      - KC_METRICS_ENABLED=true
+    ports:
+      - "8082:8080"
+    volumes:
+      - ./infra/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
     depends_on:
       postgres:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
-      discovery-server:
         condition: service_healthy
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/actuator/health"]
+      test: ["CMD", "exec 3<>/dev/tcp/localhost/8080 && echo -e \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && cat <&3 | grep -q \"200 OK\""]
       interval: 15s
       timeout: 10s
       retries: 5
-      start_period: 60s
+      start_period: 40s
 
   # ==========================================
   # CORE SERVICE (Business Logic)
@@ -281,6 +348,10 @@ services:
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
       - APP_JWT_SECRET=${JWT_SECRET}
+      - OTEL_SERVICE_NAME=core-service
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
+      - OTEL_METRICS_EXPORTER=none
     depends_on:
       postgres:
         condition: service_healthy
@@ -289,6 +360,10 @@ services:
       kafka:
         condition: service_healthy
       discovery-server:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+      tempo:
         condition: service_healthy
     networks:
       - app-network
@@ -318,10 +393,18 @@ services:
       - SPRING_REDIS_HOST=redis
       - SPRING_REDIS_PORT=6379
       - RECOMMENDATION_SERVICE_URL=http://recommendation-service:8000
+      - OTEL_SERVICE_NAME=api-gateway
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
+      - OTEL_METRICS_EXPORTER=none
     depends_on:
       discovery-server:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+      tempo:
         condition: service_healthy
     networks:
       - app-network
@@ -346,6 +429,9 @@ services:
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-moviedb}
       - REDIS_URL=redis://redis:6379/0
       - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - OTEL_SERVICE_NAME=recommendation-service
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
     ports:
       - "${RECOMMENDATION_SERVICE_PORT:-8000}:8000"
     depends_on:
@@ -355,14 +441,39 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      loki:
+        condition: service_healthy
+      tempo:
+        condition: service_healthy
     networks:
       - app-network
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8000/health"]
       interval: 15s
       timeout: 10s
-      retries: 5
       start_period: 30s
+
+  # ==========================================
+  # HASHICORP VAULT (Secret Management)
+  # ==========================================
+  vault:
+    image: hashicorp/vault:1.15.0
+    container_name: vault
+    restart: unless-stopped
+    ports:
+      - "8200:8200"
+    environment:
+      - VAULT_DEV_ROOT_TOKEN_ID=my-root-token
+      - VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200
+    cap_add:
+      - IPC_LOCK
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
 # ==========================================
 # VOLUMES
@@ -372,7 +483,9 @@ volumes:
   mongodb_data:
   redis_data:
   kafka_data:
-  prometheus_data:
+  mimir_data:
+  loki_data:
+  tempo_data:
   grafana_data:
 
 # ==========================================
