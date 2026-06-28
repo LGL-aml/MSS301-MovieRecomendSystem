@@ -15,15 +15,13 @@ ingester:
   max_block_duration: 5m
 
 compactor:
-  ring:
-    kvstore:
-      store: memberlist
-  config:
-    max_compaction_objects: 100000
+  compaction:
     block_retention: 48h
 
 storage:
   trace:
     backend: local
     local:
-      path: /data/tempo/traces
+      path: /var/tempo/traces
+    wal:
+      path: /var/tempo/wal

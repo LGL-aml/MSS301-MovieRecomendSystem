@@ -6,11 +6,11 @@ server:
 
 common:
   instance_addr: 127.0.0.1
-  path_prefix: /data/loki
+  path_prefix: /data
   storage:
     filesystem:
-      chunks_directory: /data/loki/chunks
-      rules_directory: /data/loki/rules
+      chunks_directory: /data/chunks
+      rules_directory: /data/rules
   replication_factor: 1
   ring:
     kvstore:
@@ -19,7 +19,7 @@ common:
 query_range:
   results_cache:
     cache:
-      embedded_collector:
+      embedded_cache:
         enabled: true
 
 limits_config:

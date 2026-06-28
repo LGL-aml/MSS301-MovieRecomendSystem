@@ -6,25 +6,17 @@ server:
   http_listen_port: 9000
   grpc_listen_port: 9095
 
-common:
-  path_db: /data
-  storage:
-    backend: local
-    local:
-      directory: /data/blocks
-
 blocks_storage:
-  backend: local
-  local:
-    directory: /data/blocks
+  backend: filesystem
+  filesystem:
+    dir: /data/blocks
   tsdb:
     dir: /data/tsdb
 
+ruler_storage:
+  backend: filesystem
+  filesystem:
+    dir: /data/ruler
+
 compactor:
   data_dir: /data/compact
-  sharding_enabled: false
-
-distributor:
-  receivers:
-    prometheus:
-      enabled: true
