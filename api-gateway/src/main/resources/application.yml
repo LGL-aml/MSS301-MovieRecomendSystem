@@ -21,6 +21,32 @@ spring:
       server:
         webflux:
           routes:
+            # iam-service handles register / login / refresh (must be before keycloak-auth wildcard)
+            - id: iam-service-register
+              uri: lb://iam-service
+              predicates:
+                - Path=/api/iam/auth/register
+                - Method=POST
+
+            - id: iam-service-login
+              uri: lb://iam-service
+              predicates:
+                - Path=/api/iam/auth/login
+                - Method=POST
+
+            - id: iam-service-refresh
+              uri: lb://iam-service
+              predicates:
+                - Path=/api/iam/auth/refresh-token
+                - Method=POST
+
+            - id: iam-service-validate
+              uri: lb://iam-service
+              predicates:
+                - Path=/api/iam/auth/validate-token
+                - Method=POST
+
+            # Keycloak OIDC passthrough: /certs, /userinfo, /token, /logout …
             - id: keycloak-auth
               uri: http://keycloak:8080
               predicates:

@@ -4,42 +4,36 @@ server:
 spring:
   application:
     name: iam-service
-  datasource:
-    url: jdbc:postgresql://localhost:5432/iam_db
-    username: postgres
-    password: password
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_SERVER_URL:http://localhost:8082}/realms/lauphim-realm/protocol/openid-connect/certs
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       properties:
         spring.json.add.type.headers: false
 
+keycloak:
+  server-url: ${KEYCLOAK_SERVER_URL:http://localhost:8082}
+  realm: lauphim-realm
+  client-id: lauphim-client
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:my-client-secret}
+  admin-username: ${KEYCLOAK_ADMIN_USERNAME:admin}
+  admin-password: ${KEYCLOAK_ADMIN_PASSWORD:admin}
+
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE:http://localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
-
-app:
-  jwt:
-    # 256-bit or more base64 encoded secret for development
-    secret: 4b2c1f9d5e7a8f3b4c1d2e9f5a8b7c6d4e1f3a2b5c7d8e9f0a1b2c3d4e5f6a7b
-    expiration-ms: 3600000 # 1 hour
-    refresh-expiration-ms: 86400000 # 24 hours
 
 springdoc:
   api-docs:

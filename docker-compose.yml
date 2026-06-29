@@ -279,7 +279,7 @@ services:
       start_period: 40s
 
   # ==========================================
-  # IAM SERVICE (Auth & JWT)
+  # IAM — Keycloak Auth Server
   # ==========================================
   keycloak:
     image: quay.io/keycloak/keycloak:24.0.5
@@ -311,6 +311,47 @@ services:
       start_period: 40s
 
   # ==========================================
+  # IAM SERVICE (Keycloak Adapter)
+  # ==========================================
+  iam-service:
+    build:
+      context: .
+      dockerfile: iam-service/Dockerfile
+    image: mss301/iam-service:latest
+    container_name: iam-service
+    restart: unless-stopped
+    ports:
+      - "8083:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SERVER_PORT=8082
+      - KEYCLOAK_SERVER_URL=http://keycloak:8080
+      - KEYCLOAK_CLIENT_SECRET=${KEYCLOAK_CLIENT_SECRET:-my-client-secret}
+      - KEYCLOAK_ADMIN_USERNAME=${KEYCLOAK_ADMIN_USERNAME:-admin}
+      - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
+      - OTEL_SERVICE_NAME=iam-service
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
+      - OTEL_METRICS_EXPORTER=none
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/actuator/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ==========================================
   # CORE SERVICE (Business Logic)
   # ==========================================
   core-service:
@@ -330,7 +371,6 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-password}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
-      - APP_JWT_SECRET=${JWT_SECRET}
       - OTEL_SERVICE_NAME=core-service
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
@@ -378,10 +418,13 @@ services:
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
       - OTEL_METRICS_EXPORTER=none
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs
     depends_on:
       discovery-server:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
       loki:
         condition: service_healthy
