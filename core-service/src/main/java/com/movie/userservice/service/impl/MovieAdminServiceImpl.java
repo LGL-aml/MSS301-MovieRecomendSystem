@@ -1,5 +1,6 @@
 package com.movie.userservice.service.impl;
 
+import com.movie.userservice.dto.request.BulkActionRequest;
 import com.movie.userservice.dto.request.UpsertMovieRequest;
 import com.movie.userservice.dto.response.AdminMovieResponse;
 import com.movie.userservice.dto.response.CatalogMovieTaxonomyResponse;
@@ -12,19 +13,24 @@ import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.MovieCategoryRepository;
 import com.movie.userservice.repository.MovieCountryRepository;
 import com.movie.userservice.repository.MovieRepository;
+import com.movie.userservice.service.ApiSyncService;
 import com.movie.userservice.service.MovieAdminService;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -33,23 +39,65 @@ public class MovieAdminServiceImpl implements MovieAdminService {
     private final MovieRepository movieRepository;
     private final MovieCategoryRepository movieCategoryRepository;
     private final MovieCountryRepository movieCountryRepository;
+    private final ApiSyncService apiSyncService;
 
     @Override
+    @Transactional(readOnly = true)
     public Page<AdminMovieResponse> getMoviesForAdmin(String keyword, Pageable pageable) {
-        String normalizedKeyword = keyword == null ? "" : keyword.trim();
-        Pageable sortedPageable = PageRequest.of(
-                pageable.getPageNumber(),
-                pageable.getPageSize(),
-                Sort.by(Sort.Order.desc("releaseRank"), Sort.Order.desc("updatedAt"))
-        );
-
-        return movieRepository.searchAdminMovies(normalizedKeyword, sortedPageable)
-                .map(this::toAdminResponse);
+        return getMoviesByFilter(keyword, null, null, null, null, pageable);
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Page<AdminMovieResponse> getMoviesByFilter(String keyword, Boolean visible, Boolean featured, Boolean hot, Integer year, Pageable pageable) {
+        Specification<Movie> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (keyword != null && !keyword.trim().isEmpty()) {
+                String likeKw = "%" + keyword.toLowerCase() + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(cb.coalesce(root.get("name"), "")), likeKw),
+                        cb.like(cb.lower(cb.coalesce(root.get("originName"), "")), likeKw),
+                        cb.like(cb.lower(cb.coalesce(root.get("localTitle"), "")), likeKw),
+                        cb.like(cb.lower(cb.coalesce(root.get("slug"), "")), likeKw),
+                        cb.like(cb.lower(cb.coalesce(root.get("externalId"), "")), likeKw)
+                ));
+            }
+            if (visible != null) {
+                predicates.add(cb.equal(root.get("visible"), visible));
+            }
+            if (featured != null) {
+                predicates.add(cb.equal(root.get("featured"), featured));
+            }
+            if (hot != null) {
+                predicates.add(cb.equal(root.get("hot"), hot));
+            }
+            if (year != null) {
+                predicates.add(cb.equal(root.get("releaseYear"), year));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Pageable sortedPageable = PageRequest.of(
+                pageable.getPageNumber(),
+                pageable.getPageSize(),
+                pageable.getSort().isUnsorted() ? Sort.by(Sort.Order.desc("updatedAt")) : pageable.getSort()
+        );
+
+        return movieRepository.findAll(spec, sortedPageable).map(this::toAdminResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public AdminMovieResponse getMovieForAdmin(String slug) {
         return movieRepository.findBySlug(slug)
+                .map(this::toAdminResponse)
+                .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminMovieResponse getMovieById(UUID movieId) {
+        return movieRepository.findById(movieId)
                 .map(this::toAdminResponse)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
     }
@@ -91,6 +139,7 @@ public class MovieAdminServiceImpl implements MovieAdminService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public MovieAdminTaxonomiesResponse getTaxonomies() {
         List<CatalogMovieTaxonomyResponse> categories = movieCategoryRepository.findAllByOrderByNameAsc().stream()
                 .map(this::toTaxonomyResponse)
@@ -101,6 +150,86 @@ public class MovieAdminServiceImpl implements MovieAdminService {
                 .toList();
 
         return new MovieAdminTaxonomiesResponse(categories, countries);
+    }
+
+    @Override
+    @Transactional
+    public void updateVisibility(UUID movieId, Boolean visible) {
+        if (visible == null) return;
+        Movie movie = movieRepository.findById(movieId).orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
+        movie.setVisible(visible);
+        movieRepository.save(movie);
+    }
+
+    @Override
+    @Transactional
+    public void updateFeatured(UUID movieId, Boolean featured) {
+        if (featured == null) return;
+        Movie movie = movieRepository.findById(movieId).orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
+        movie.setFeatured(featured);
+        movieRepository.save(movie);
+    }
+
+    @Override
+    @Transactional
+    public void updateHot(UUID movieId, Boolean hot) {
+        if (hot == null) return;
+        Movie movie = movieRepository.findById(movieId).orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
+        movie.setHot(hot);
+        movieRepository.save(movie);
+    }
+
+    @Override
+    @Transactional
+    public void bulkAction(BulkActionRequest request) {
+        List<UUID> ids = request.getMovieIds().stream().map(UUID::fromString).toList();
+        List<Movie> movies = movieRepository.findAllById(ids);
+        
+        switch (request.getAction()) {
+            case SHOW -> movies.forEach(m -> m.setVisible(true));
+            case HIDE -> movies.forEach(m -> m.setVisible(false));
+            case FEATURE -> movies.forEach(m -> m.setFeatured(true));
+            case UNFEATURE -> movies.forEach(m -> m.setFeatured(false));
+            case MARK_HOT -> movies.forEach(m -> m.setHot(true));
+            case REMOVE_HOT -> movies.forEach(m -> m.setHot(false));
+            case SYNC -> movies.forEach(m -> syncSingleMovie(m.getId()));
+        }
+        
+        if (request.getAction() != BulkActionRequest.BulkAction.SYNC) {
+            movieRepository.saveAll(movies);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void syncSingleMovie(UUID movieId) {
+        Movie movie = movieRepository.findById(movieId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+
+        if (movie.getSlug() != null && !movie.getSlug().isEmpty()) {
+            apiSyncService.syncSingleMovieBySlug(movie.getSlug());
+        }
+    }
+
+    @Override
+    @Transactional
+    public AdminMovieResponse updateOverrides(UUID movieId, com.movie.userservice.dto.request.MovieOverridesUpdateRequest request) {
+        Movie movie = movieRepository.findById(movieId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+
+        movie.setLocalTitle(request.getLocalTitle());
+        movie.setLocalDescription(request.getLocalDescription());
+        movie.setManualPosterUrl(request.getManualPosterUrl());
+        movie.setSeoTitle(request.getSeoTitle());
+        movie.setSeoDescription(request.getSeoDescription());
+        movie.setAdminNote(request.getAdminNote());
+        movie.setAdminStatusOverride(request.getAdminStatusOverride());
+        if (request.getDisplayOrder() != null) {
+            movie.setDisplayOrder(request.getDisplayOrder());
+        }
+
+        movieRepository.save(movie);
+        return toAdminResponse(movie);
     }
 
     private void applyRequest(Movie movie, UpsertMovieRequest request, String normalizedSlug) {
@@ -127,6 +256,7 @@ public class MovieAdminServiceImpl implements MovieAdminService {
     }
 
     private Set<MovieCategory> resolveCategories(List<String> categorySlugs) {
+        if (categorySlugs == null) return new LinkedHashSet<>();
         return categorySlugs.stream()
                 .map(this::normalizeSlug)
                 .map(slug -> movieCategoryRepository.findBySlug(slug)
@@ -135,6 +265,7 @@ public class MovieAdminServiceImpl implements MovieAdminService {
     }
 
     private Set<MovieCountry> resolveCountries(List<String> countrySlugs) {
+        if (countrySlugs == null) return new LinkedHashSet<>();
         return countrySlugs.stream()
                 .map(this::normalizeSlug)
                 .map(slug -> movieCountryRepository.findBySlug(slug)
@@ -179,6 +310,20 @@ public class MovieAdminServiceImpl implements MovieAdminService {
                 movie.getTmdbVoteCount(),
                 movie.getPopularityScore(),
                 movie.getReleaseRank(),
+                movie.isVisible(),
+                movie.isFeatured(),
+                movie.isHot(),
+                movie.getDisplayOrder(),
+                movie.getLocalTitle(),
+                movie.getLocalDescription(),
+                movie.getManualPosterUrl(),
+                movie.getSeoTitle(),
+                movie.getSeoDescription(),
+                movie.getAdminNote(),
+                movie.getAdminStatusOverride(),
+                movie.getSourceModifiedAt(),
+                movie.getTmdbId(),
+                movie.getExternalId(),
                 movie.getCategories().stream().map(this::toTaxonomyResponse).toList(),
                 movie.getCountries().stream().map(this::toTaxonomyResponse).toList(),
                 movie.getCreatedAt(),

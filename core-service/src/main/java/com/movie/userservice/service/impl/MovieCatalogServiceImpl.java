@@ -19,17 +19,27 @@ import com.movie.userservice.service.MovieCatalogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.transaction.annotation.Transactional;
+
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class MovieCatalogServiceImpl implements MovieCatalogService {
 
     private final MovieRepository movieRepository;
@@ -38,7 +48,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
     @Override
     public CatalogMoviePageResponse getAllMovies(int page, int limit) {
-        Page<Movie> movies = movieRepository.findAllByOrderByReleaseRankDesc(pageRequest(page, limit));
+        Page<Movie> movies = movieRepository.findAllByIsVisibleTrueOrderByReleaseRankDesc(pageRequest(page, limit));
         return new CatalogMoviePageResponse(
                 "Tat ca phim",
                 movies.getContent().stream().map(this::toMovieResponse).toList(),
@@ -48,7 +58,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
     @Override
     public CatalogMoviePageResponse getLatestMovies(int page, int limit) {
-        Page<Movie> movies = movieRepository.findAllByOrderByReleaseRankDesc(pageRequest(page, limit));
+        Page<Movie> movies = movieRepository.findAllByIsVisibleTrueOrderByReleaseRankDesc(pageRequest(page, limit));
         return new CatalogMoviePageResponse(
                 "Phim moi cap nhat",
                 movies.getContent().stream().map(this::toMovieResponse).toList(),
@@ -58,7 +68,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
     @Override
     public CatalogMovieListResponse getTrendingMovies(int limit) {
-        Page<Movie> movies = movieRepository.findAllByOrderByPopularityScoreDescReleaseRankDesc(pageRequest(1, limit));
+        Page<Movie> movies = movieRepository.findAllByIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(pageRequest(1, limit));
         return new CatalogMovieListResponse(
                 "Phim noi bat",
                 movies.getContent().stream().map(this::toMovieResponse).toList()
@@ -69,7 +79,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     public CatalogMovieListResponse getMoviesByCountry(String countrySlug, int limit) {
         MovieCountry country = movieCountryRepository.findBySlug(countrySlug)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
-        Page<Movie> movies = movieRepository.findByCountriesSlugOrderByPopularityScoreDescReleaseRankDesc(
+        Page<Movie> movies = movieRepository.findByCountriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
                 countrySlug,
                 pageRequest(1, limit)
         );
@@ -83,7 +93,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     public CatalogMoviePageResponse getMoviesByCategory(String categorySlug, int page, int limit) {
         MovieCategory category = movieCategoryRepository.findBySlug(categorySlug)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
-        Page<Movie> movies = movieRepository.findByCategoriesSlugOrderByPopularityScoreDescReleaseRankDesc(
+        Page<Movie> movies = movieRepository.findByCategoriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
                 categorySlug,
                 pageRequest(page, limit)
         );
@@ -95,26 +105,83 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     }
 
     @Override
-    public CatalogMoviePageResponse searchMovies(String keyword, int page, int limit) {
+    public CatalogMoviePageResponse searchMovies(String keyword, String category, String country, Integer year, String lang, int page, int limit, String sortField, String sortType) {
         String normalizedKeyword = keyword == null ? "" : keyword.trim();
-        Page<Movie> movies;
 
-        if (matchesMovieType(normalizedKeyword, "movie")) {
-            movies = movieRepository.findByTmdbTypeOrderByPopularityScoreDescReleaseRankDesc(
-                    "movie",
-                    pageRequest(page, limit)
-            );
-        } else if (matchesMovieType(normalizedKeyword, "series")) {
-            movies = movieRepository.findByTmdbTypeOrderByPopularityScoreDescReleaseRankDesc(
-                    "series",
-                    pageRequest(page, limit)
-            );
-        } else {
-            movies = movieRepository.searchCatalog(normalizedKeyword, pageRequest(page, limit));
+        Specification<Movie> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            // Must be visible
+            predicates.add(cb.isTrue(root.get("isVisible")));
+
+            // Keyword filter
+            if (!normalizedKeyword.isEmpty()) {
+                String likeKw = "%" + normalizedKeyword.toLowerCase() + "%";
+                Predicate nameMatch = cb.like(cb.lower(root.get("name")), likeKw);
+                Predicate originNameMatch = cb.like(cb.lower(root.get("originName")), likeKw);
+                Predicate localTitleMatch = cb.like(cb.lower(root.get("localTitle")), likeKw);
+                Predicate contentMatch = cb.like(cb.lower(cb.coalesce(root.get("content"), "")), likeKw);
+                
+                // Join categories and countries for keyword search if needed
+                // Note: to avoid multiple joins affecting pagination, we can use subqueries
+                jakarta.persistence.criteria.Subquery<Integer> catSubquery = query.subquery(Integer.class);
+                jakarta.persistence.criteria.Root<Movie> catRoot = catSubquery.from(Movie.class);
+                Join<Movie, MovieCategory> catJoin = catRoot.join("categories");
+                catSubquery.select(cb.literal(1))
+                           .where(cb.equal(catRoot, root), cb.like(cb.lower(catJoin.get("name")), likeKw));
+
+                jakarta.persistence.criteria.Subquery<Integer> countrySubquery = query.subquery(Integer.class);
+                jakarta.persistence.criteria.Root<Movie> countryRoot = countrySubquery.from(Movie.class);
+                Join<Movie, MovieCountry> countryJoin = countryRoot.join("countries");
+                countrySubquery.select(cb.literal(1))
+                               .where(cb.equal(countryRoot, root), cb.like(cb.lower(countryJoin.get("name")), likeKw));
+
+                predicates.add(cb.or(nameMatch, originNameMatch, localTitleMatch, contentMatch, cb.exists(catSubquery), cb.exists(countrySubquery)));
+            }
+
+            // Category filter
+            if (category != null && !category.isEmpty()) {
+                Join<Movie, MovieCategory> categoryJoin = root.join("categories", JoinType.INNER);
+                predicates.add(cb.equal(categoryJoin.get("slug"), category));
+            }
+
+            // Country filter
+            if (country != null && !country.isEmpty()) {
+                Join<Movie, MovieCountry> countryJoin = root.join("countries", JoinType.INNER);
+                predicates.add(cb.equal(countryJoin.get("slug"), country));
+            }
+
+            // Year filter
+            if (year != null) {
+                predicates.add(cb.equal(root.get("releaseYear"), year));
+            }
+
+            // Lang filter
+            if (lang != null && !lang.isEmpty()) {
+                predicates.add(cb.equal(cb.lower(root.get("lang")), lang.toLowerCase()));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        // Determine sort
+        String entitySortField = switch (sortField != null ? sortField : "") {
+            case "_id" -> "id";
+            case "year" -> "releaseYear";
+            default -> "updatedAt"; // modified.time
+        };
+        
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortType) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Sort sort = Sort.by(direction, entitySortField);
+        if ("updatedAt".equals(entitySortField)) {
+             sort = sort.and(Sort.by(Sort.Direction.DESC, "releaseRank"));
         }
 
+        Pageable pageable = PageRequest.of(Math.max(1, page) - 1, Math.min(Math.max(limit, 1), 48), sort);
+        Page<Movie> movies = movieRepository.findAll(spec, pageable);
+
         return new CatalogMoviePageResponse(
-                normalizedKeyword.isBlank() ? "Tat ca phim" : "Ket qua cho: " + normalizedKeyword,
+                normalizedKeyword.isBlank() ? "Tìm kiếm phim" : "Kết quả cho: " + normalizedKeyword,
                 movies.getContent().stream().map(this::toMovieResponse).toList(),
                 toPagination(movies)
         );
@@ -123,6 +190,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     @Override
     public CatalogMovieResponse getMovieDetail(String slug) {
         Movie movie = movieRepository.findBySlug(slug)
+                .filter(Movie::isVisible)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
         return toMovieResponse(movie);
     }
@@ -130,6 +198,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     @Override
     public CatalogMovieListResponse getRelatedMovies(String slug, int limit) {
         Movie sourceMovie = movieRepository.findBySlug(slug)
+                .filter(Movie::isVisible)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
 
         Set<String> categorySlugs = sourceMovie.getCategories().stream()
@@ -140,7 +209,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
         if (!categorySlugs.isEmpty()) {
             Page<Movie> relatedByCategory =
-                    movieRepository.findDistinctByCategoriesSlugInAndSlugNotOrderByPopularityScoreDescReleaseRankDesc(
+                    movieRepository.findDistinctByCategoriesSlugInAndSlugNotAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
                             categorySlugs,
                             slug,
                             pageRequest(1, limit)
@@ -150,7 +219,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
         if (relatedMovies.size() < limit && !sourceMovie.getCountries().isEmpty()) {
             String countrySlug = sourceMovie.getCountries().iterator().next().getSlug();
-            Page<Movie> sameCountry = movieRepository.findByCountriesSlugOrderByPopularityScoreDescReleaseRankDesc(
+            Page<Movie> sameCountry = movieRepository.findByCountriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
                     countrySlug,
                     pageRequest(1, limit + 1)
             );
@@ -160,7 +229,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         }
 
         if (relatedMovies.size() < limit) {
-            Page<Movie> trending = movieRepository.findAllByOrderByPopularityScoreDescReleaseRankDesc(pageRequest(1, limit + 1));
+            Page<Movie> trending = movieRepository.findAllByIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(pageRequest(1, limit + 1));
             trending.getContent().stream()
                     .filter(movie -> !movie.getSlug().equals(slug))
                     .forEach(relatedMovies::add);
@@ -212,10 +281,10 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
         return new CatalogMovieResponse(
                 movie.getSlug(),
-                movie.getName(),
+                movie.getDisplayTitle(),
                 movie.getOriginName(),
-                movie.getContent(),
-                movie.getPosterUrl(),
+                movie.getDisplayDescription(),
+                movie.getDisplayPoster(),
                 movie.getThumbUrl(),
                 movie.getTrailerUrl(),
                 movie.getReleaseYear(),

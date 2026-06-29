@@ -1,0 +1,304 @@
+package com.movie.userservice.service.impl;
+
+import com.movie.userservice.client.KkPhimApiClient;
+import com.movie.userservice.client.dto.*;
+import com.movie.userservice.entity.*;
+import com.movie.userservice.enums.SyncStatus;
+import com.movie.userservice.repository.*;
+import com.movie.userservice.service.ApiSyncService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class ApiSyncServiceImpl implements ApiSyncService {
+
+    private final ApiSyncRunRepository syncRunRepository;
+    private final ApiSourceRepository apiSourceRepository;
+    private final ApiSyncErrorRepository syncErrorRepository;
+    private final SourceMovieMappingRepository mappingRepository;
+    private final MovieRepository movieRepository;
+    private final MovieCategoryRepository categoryRepository;
+    private final MovieCountryRepository countryRepository;
+    private final EpisodeRepository episodeRepository;
+    private final KkPhimApiClient apiClient;
+
+    @Override
+    @Async
+    public void executeSyncAsync(UUID syncRunId, Boolean fetchDetails) {
+        log.info("Starting sync run: {}", syncRunId);
+        ApiSyncRun run = syncRunRepository.findById(syncRunId).orElse(null);
+        if (run == null) return;
+        
+        ApiSource source = apiSourceRepository.findById(run.getSourceId()).orElse(null);
+        if (source == null || !source.isEnabled()) {
+            run.setStatus(SyncStatus.FAILED);
+            run.setErrorSummary("Source is disabled or not found");
+            run.setFinishedAt(LocalDateTime.now());
+            syncRunRepository.save(run);
+            return;
+        }
+
+        run.setStatus(SyncStatus.RUNNING);
+        run.setStartedAt(LocalDateTime.now());
+        syncRunRepository.save(run);
+
+        try {
+            int currentPage = run.getPageFrom() != null ? run.getPageFrom() : 1;
+            int endPage = run.getPageTo() != null ? run.getPageTo() : Integer.MAX_VALUE;
+            boolean hasMore = true;
+
+            List<String> excludedSlugs = source.getExcludedCategorySlugs() != null 
+                ? Arrays.asList(source.getExcludedCategorySlugs().split(",")) 
+                : new ArrayList<>();
+
+            while (currentPage <= endPage && hasMore) {
+                log.info("Syncing page {} for source {}", currentPage, source.getCode());
+                run.setCurrentPage(currentPage);
+                syncRunRepository.save(run);
+
+                KkPhimLatestResponse pageData = apiClient.getLatestMovies(source, currentPage);
+                
+                if (pageData == null || !pageData.isStatus() || pageData.getItems() == null || pageData.getItems().isEmpty()) {
+                    hasMore = false;
+                    continue;
+                }
+                
+                if (run.getTotalPages() == null && pageData.getPagination() != null) {
+                    run.setTotalPages(pageData.getPagination().getTotalPages());
+                }
+
+                for (KkPhimMovieDto item : pageData.getItems()) {
+                    run.setItemsReceived(run.getItemsReceived() + 1);
+                    
+                    try {
+                        processMovieItem(source, run, item, excludedSlugs, fetchDetails);
+                    } catch (Exception e) {
+                        log.error("Failed to process movie {}", item.getSlug(), e);
+                        run.setItemsFailed(run.getItemsFailed() + 1);
+                        saveSyncError(run.getId(), source.getId(), item.getId(), item.getSlug(), currentPage, e.getMessage());
+                    }
+                    
+                    run.setItemsProcessed(run.getItemsProcessed() + 1);
+                    
+                    // Periodic save every 50 items
+                    if (run.getItemsProcessed() % 50 == 0) {
+                        syncRunRepository.save(run);
+                    }
+                }
+
+                if (pageData.getPagination() != null && currentPage >= pageData.getPagination().getTotalPages()) {
+                    hasMore = false;
+                }
+                currentPage++;
+            }
+
+            source.setLastSuccessfulSyncAt(LocalDateTime.now());
+            apiSourceRepository.save(source);
+            
+            run.setStatus(run.getItemsFailed() > 0 ? SyncStatus.PARTIAL_SUCCESS : SyncStatus.SUCCESS);
+            
+        } catch (Exception e) {
+            log.error("Fatal error in sync run {}", syncRunId, e);
+            run.setStatus(SyncStatus.FAILED);
+            
+            source.setLastFailedSyncAt(LocalDateTime.now());
+            source.setLastErrorMessage(e.getMessage());
+            apiSourceRepository.save(source);
+        } finally {
+            run.setFinishedAt(LocalDateTime.now());
+            syncRunRepository.save(run);
+            log.info("Finished sync run: {}. Status: {}", syncRunId, run.getStatus());
+        }
+    }
+
+    @Override
+    @Transactional
+    public void syncSingleMovieBySlug(String slug) {
+        ApiSource source = apiSourceRepository.findByCode("KKPHIM").orElseThrow(() -> new RuntimeException("KKPHIM source not found"));
+        KkPhimDetailResponse detailResp = apiClient.getMovieDetail(source, slug);
+        if (detailResp == null || !detailResp.isStatus() || detailResp.getMovie() == null) {
+            throw new RuntimeException("Cannot fetch movie details for slug: " + slug);
+        }
+        
+        KkPhimMovieDto dummyItem = new KkPhimMovieDto();
+        dummyItem.setSlug(slug);
+        dummyItem.setId(detailResp.getMovie().getId() != null ? detailResp.getMovie().getId() : slug); // Fallback to slug if externalId is missing
+
+        ApiSyncRun dummyRun = new ApiSyncRun();
+        dummyRun.setItemsSkipped(0);
+        dummyRun.setItemsCreated(0);
+        dummyRun.setItemsUpdated(0);
+        dummyRun.setItemsUnchanged(0);
+
+        List<String> excludedSlugs = source.getExcludedCategorySlugs() != null 
+                ? java.util.Arrays.asList(source.getExcludedCategorySlugs().split(",")) 
+                : new ArrayList<>();
+
+        processMovieItem(source, dummyRun, dummyItem, excludedSlugs, true);
+    }
+
+    protected void processMovieItem(ApiSource source, ApiSyncRun run, KkPhimMovieDto item, List<String> excludedSlugs, Boolean fetchDetails) {
+        String slug = item.getSlug();
+        String externalId = item.getId();
+        
+        Optional<SourceMovieMapping> mappingOpt = mappingRepository.findBySourceIdAndExternalId(source.getId(), externalId);
+        
+        String newHash = item.getModified() != null ? item.getModified().getTime() : "";
+        if (mappingOpt.isPresent()) {
+            SourceMovieMapping mapping = mappingOpt.get();
+            if (mapping.getPayloadHash() != null && mapping.getPayloadHash().equals(newHash)) {
+                run.setItemsUnchanged(run.getItemsUnchanged() + 1);
+                return;
+            }
+        }
+        
+        if (!fetchDetails) {
+            run.setItemsSkipped(run.getItemsSkipped() + 1);
+            return;
+        }
+
+        // Fetch details
+        KkPhimDetailResponse detailResp = apiClient.getMovieDetail(source, slug);
+        if (detailResp == null || !detailResp.isStatus() || detailResp.getMovie() == null) {
+            throw new RuntimeException("Cannot fetch movie details for slug: " + slug);
+        }
+        
+        KkPhimMovieDetailDto detail = detailResp.getMovie();
+        
+        // Check exclusion
+        if (detail.getCategory() != null) {
+            boolean excluded = detail.getCategory().stream().anyMatch(c -> excludedSlugs.contains(c.getSlug()));
+            if (excluded) {
+                run.setItemsSkipped(run.getItemsSkipped() + 1);
+                return;
+            }
+        }
+
+        Movie movie;
+        boolean isNew = false;
+        
+        if (mappingOpt.isPresent()) {
+            movie = movieRepository.findById(mappingOpt.get().getMovieId()).orElse(null);
+            if (movie == null) {
+                movie = new Movie();
+                isNew = true;
+            }
+        } else {
+            movie = movieRepository.findBySlug(slug).orElse(new Movie());
+            isNew = movie.getId() == null;
+        }
+        
+        // Map fields
+        movie.setSlug(slug);
+        movie.setName(detail.getName());
+        movie.setOriginName(detail.getOriginName());
+        movie.setContent(detail.getContent());
+        movie.setPosterUrl(detail.getPosterUrl());
+        movie.setThumbUrl(detail.getThumbUrl());
+        movie.setTrailerUrl(detail.getTrailerUrl());
+        movie.setReleaseYear(detail.getYear());
+        movie.setTime(detail.getTime());
+        movie.setEpisodeCurrent(detail.getEpisodeCurrent());
+        movie.setEpisodeTotal(detail.getEpisodeTotal());
+        movie.setQuality(detail.getQuality());
+        movie.setLang(detail.getLang());
+        movie.setPopularityScore(isNew ? 0 : movie.getPopularityScore());
+        movie.setReleaseRank(isNew ? 0 : movie.getReleaseRank());
+        movie.setExternalId(externalId);
+        
+        if (detail.getTmdb() != null) {
+            movie.setTmdbType(detail.getTmdb().getType());
+            movie.setTmdbId(detail.getTmdb().getId());
+            movie.setTmdbVoteAverage(detail.getTmdb().getVoteAverage());
+            movie.setTmdbVoteCount(detail.getTmdb().getVoteCount());
+        }
+        
+        // Map Categories
+        Set<MovieCategory> categories = new LinkedHashSet<>();
+        if (detail.getCategory() != null) {
+            for (KkPhimTaxonomyDto catDto : detail.getCategory()) {
+                MovieCategory cat = categoryRepository.findBySlug(catDto.getSlug()).orElseGet(() -> {
+                    MovieCategory newCat = new MovieCategory();
+                    newCat.setSlug(catDto.getSlug());
+                    newCat.setName(catDto.getName());
+                    return categoryRepository.save(newCat);
+                });
+                categories.add(cat);
+            }
+        }
+        movie.setCategories(categories);
+        
+        // Map Countries
+        Set<MovieCountry> countries = new LinkedHashSet<>();
+        if (detail.getCountry() != null) {
+            for (KkPhimTaxonomyDto countDto : detail.getCountry()) {
+                MovieCountry count = countryRepository.findBySlug(countDto.getSlug()).orElseGet(() -> {
+                    MovieCountry newCount = new MovieCountry();
+                    newCount.setSlug(countDto.getSlug());
+                    newCount.setName(countDto.getName());
+                    return countryRepository.save(newCount);
+                });
+                countries.add(count);
+            }
+        }
+        movie.setCountries(countries);
+
+        movie = movieRepository.save(movie);
+        
+        // Map Episodes
+        if (detailResp.getEpisodes() != null) {
+            episodeRepository.deleteByMovieId(movie.getId()); // simple replace all for now
+            int order = 1;
+            for (KkPhimEpisodeServerDto server : detailResp.getEpisodes()) {
+                for (KkPhimEpisodeDto epDto : server.getServerData()) {
+                    Episode episode = new Episode();
+                    episode.setMovieId(movie.getId());
+                    episode.setSourceServerName(server.getServerName());
+                    episode.setSourceEpisodeName(epDto.getName());
+                    episode.setEpisodeSlug(epDto.getSlug());
+                    episode.setEpisodeFilename(epDto.getFilename());
+                    episode.setSourceLink(epDto.getLinkEmbed());
+                    episode.setSourceM3u8Link(epDto.getLinkM3u8());
+                    episode.setSortOrder(order++);
+                    episode.setActive(true);
+                    episodeRepository.save(episode);
+                }
+            }
+        }
+
+        // Upsert Mapping
+        SourceMovieMapping mapping = mappingOpt.orElse(new SourceMovieMapping());
+        mapping.setSourceId(source.getId());
+        mapping.setMovieId(movie.getId());
+        mapping.setExternalId(externalId);
+        mapping.setSourceSlug(slug);
+        mapping.setPayloadHash(newHash);
+        mapping.setLastSyncedAt(LocalDateTime.now());
+        mappingRepository.save(mapping);
+        
+        if (isNew) {
+            run.setItemsCreated(run.getItemsCreated() + 1);
+        } else {
+            run.setItemsUpdated(run.getItemsUpdated() + 1);
+        }
+    }
+
+    private void saveSyncError(UUID runId, UUID sourceId, String externalId, String slug, int page, String msg) {
+        ApiSyncError error = new ApiSyncError();
+        error.setSyncRunId(runId);
+        error.setSourceId(sourceId);
+        error.setExternalId(externalId);
+        error.setMovieSlug(slug);
+        error.setPageNumber(page);
+        error.setErrorMessage(msg);
+        syncErrorRepository.save(error);
+    }
+}

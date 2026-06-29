@@ -31,7 +31,7 @@ spring:
             - id: core-service
               uri: lb://core-service
               predicates:
-                - Path=/api/users/**
+                - Path=/api/users/**, /api/admin/**
 
             - id: core-service-movies
               uri: lb://core-service
@@ -42,6 +42,11 @@ spring:
               uri: lb://core-service
               predicates:
                 - Path=/api/categories/**
+
+            - id: core-service-admin
+              uri: lb://core-service
+              predicates:
+                - Path=/api/admin/**
 
             - id: recommendation-service
               uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}

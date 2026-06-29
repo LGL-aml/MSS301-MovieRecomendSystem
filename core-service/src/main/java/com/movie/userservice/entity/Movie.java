@@ -108,6 +108,52 @@ public class Movie {
     @Builder.Default
     private Set<MovieCountry> countries = new LinkedHashSet<>();
 
+    @Column(name = "is_visible", nullable = false, columnDefinition = "boolean default true")
+    @Builder.Default
+    private boolean isVisible = true;
+
+    @Column(name = "is_featured", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private boolean isFeatured = false;
+
+    @Column(name = "is_hot", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private boolean isHot = false;
+
+    @Column(name = "display_order", nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer displayOrder = 0;
+
+    @Column(name = "local_title", length = 255)
+    private String localTitle;
+
+    @Column(name = "local_description", columnDefinition = "TEXT")
+    private String localDescription;
+
+    @Column(name = "manual_poster_url", columnDefinition = "TEXT")
+    private String manualPosterUrl;
+
+    @Column(name = "seo_title", length = 255)
+    private String seoTitle;
+
+    @Column(name = "seo_description", columnDefinition = "TEXT")
+    private String seoDescription;
+
+    @Column(name = "admin_note", columnDefinition = "TEXT")
+    private String adminNote;
+
+    @Column(name = "admin_status_override", length = 50)
+    private String adminStatusOverride;
+
+    @Column(name = "source_modified_at")
+    private LocalDateTime sourceModifiedAt;
+
+    @Column(name = "tmdb_id", length = 100)
+    private String tmdbId;
+
+    @Column(name = "external_id", length = 100)
+    private String externalId;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
@@ -115,4 +161,17 @@ public class Movie {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    // Helper methods for display
+    public String getDisplayTitle() {
+        return (localTitle != null && !localTitle.isBlank()) ? localTitle : name;
+    }
+
+    public String getDisplayDescription() {
+        return (localDescription != null && !localDescription.isBlank()) ? localDescription : content;
+    }
+
+    public String getDisplayPoster() {
+        return (manualPosterUrl != null && !manualPosterUrl.isBlank()) ? manualPosterUrl : posterUrl;
+    }
 }

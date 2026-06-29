@@ -84,14 +84,20 @@ public class MovieCatalogController {
     }
 
     @GetMapping("/search")
-    @Operation(summary = "Search movies by keyword")
+    @Operation(summary = "Search movies by keyword and filters")
     public ResponseEntity<ApiResponse<CatalogMoviePageResponse>> searchMovies(
             @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String country,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) String lang,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "24") int limit
+            @RequestParam(defaultValue = "24") int limit,
+            @RequestParam(defaultValue = "modified.time") String sortField,
+            @RequestParam(defaultValue = "desc") String sortType
     ) {
         return ResponseEntity.ok(ApiResponse.success(
-                movieCatalogService.searchMovies(keyword, page, limit),
+                movieCatalogService.searchMovies(keyword, category, country, year, lang, page, limit, sortField, sortType),
                 "Success"
         ));
     }
