@@ -14,7 +14,7 @@ public interface MovieCatalogService {
     CatalogMovieListResponse getTrendingMovies(int limit);
     CatalogMovieListResponse getMoviesByCountry(String countrySlug, int limit);
     CatalogMoviePageResponse getMoviesByCategory(String categorySlug, int page, int limit);
-    CatalogMoviePageResponse searchMovies(String keyword, int page, int limit);
+    CatalogMoviePageResponse searchMovies(String keyword, String category, String country, Integer year, String lang, int page, int limit, String sortField, String sortType);
     CatalogMovieResponse getMovieDetail(String slug);
     CatalogMovieListResponse getRelatedMovies(String slug, int limit);
     List<CatalogCategoryResponse> getCategories();

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -14,34 +15,41 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface MovieRepository extends JpaRepository<Movie, UUID> {
+public interface MovieRepository extends JpaRepository<Movie, UUID>, JpaSpecificationExecutor<Movie> {
 
     @EntityGraph(attributePaths = {"categories", "countries"})
-    Page<Movie> findAllByOrderByReleaseRankDesc(Pageable pageable);
+    Page<Movie> findAllByIsVisibleTrueOrderByReleaseRankDesc(Pageable pageable);
 
     @EntityGraph(attributePaths = {"categories", "countries"})
-    Page<Movie> findAllByOrderByPopularityScoreDescReleaseRankDesc(Pageable pageable);
+    Page<Movie> findAllByIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(Pageable pageable);
 
     @EntityGraph(attributePaths = {"categories", "countries"})
-    Page<Movie> findByCountriesSlugOrderByPopularityScoreDescReleaseRankDesc(String countrySlug, Pageable pageable);
+    Page<Movie> findByCountriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(String countrySlug, Pageable pageable);
 
     @EntityGraph(attributePaths = {"categories", "countries"})
-    Page<Movie> findByCategoriesSlugOrderByPopularityScoreDescReleaseRankDesc(String categorySlug, Pageable pageable);
+    Page<Movie> findByCategoriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(String categorySlug, Pageable pageable);
 
     @EntityGraph(attributePaths = {"categories", "countries"})
     Optional<Movie> findBySlug(String slug);
 
     boolean existsBySlug(String slug);
 
+    long countByIsVisibleTrue();
+    long countByIsVisibleFalse();
+    long countByIsFeaturedTrue();
+    long countByIsHotTrue();
+
     @EntityGraph(attributePaths = {"categories", "countries"})
-    Page<Movie> findByTmdbTypeOrderByPopularityScoreDescReleaseRankDesc(String tmdbType, Pageable pageable);
+    Page<Movie> findByTmdbTypeAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(String tmdbType, Pageable pageable);
 
     @EntityGraph(attributePaths = {"categories", "countries"})
     @Query(
             value = """
                     select distinct m from Movie m
-                    where lower(m.name) like lower(concat('%', :keyword, '%'))
+                    where m.isVisible = true and (
+                       lower(m.name) like lower(concat('%', :keyword, '%'))
                        or lower(m.originName) like lower(concat('%', :keyword, '%'))
+                       or lower(m.localTitle) like lower(concat('%', :keyword, '%'))
                        or lower(coalesce(m.content, '')) like lower(concat('%', :keyword, '%'))
                        or exists (
                             select 1 from m.categories c
@@ -53,12 +61,15 @@ public interface MovieRepository extends JpaRepository<Movie, UUID> {
                             where lower(c.name) like lower(concat('%', :keyword, '%'))
                                or lower(c.slug) like lower(concat('%', :keyword, '%'))
                        )
+                    )
                     order by m.popularityScore desc, m.releaseRank desc
                     """,
             countQuery = """
                     select count(distinct m.id) from Movie m
-                    where lower(m.name) like lower(concat('%', :keyword, '%'))
+                    where m.isVisible = true and (
+                       lower(m.name) like lower(concat('%', :keyword, '%'))
                        or lower(m.originName) like lower(concat('%', :keyword, '%'))
+                       or lower(m.localTitle) like lower(concat('%', :keyword, '%'))
                        or lower(coalesce(m.content, '')) like lower(concat('%', :keyword, '%'))
                        or exists (
                             select 1 from m.categories c
@@ -70,6 +81,7 @@ public interface MovieRepository extends JpaRepository<Movie, UUID> {
                             where lower(c.name) like lower(concat('%', :keyword, '%'))
                                or lower(c.slug) like lower(concat('%', :keyword, '%'))
                        )
+                    )
                     """
     )
     Page<Movie> searchCatalog(@Param("keyword") String keyword, Pageable pageable);
@@ -94,7 +106,7 @@ public interface MovieRepository extends JpaRepository<Movie, UUID> {
     Page<Movie> searchAdminMovies(@Param("keyword") String keyword, Pageable pageable);
 
     @EntityGraph(attributePaths = {"categories", "countries"})
-    Page<Movie> findDistinctByCategoriesSlugInAndSlugNotOrderByPopularityScoreDescReleaseRankDesc(
+    Page<Movie> findDistinctByCategoriesSlugInAndSlugNotAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
             Collection<String> categorySlugs,
             String slug,
             Pageable pageable

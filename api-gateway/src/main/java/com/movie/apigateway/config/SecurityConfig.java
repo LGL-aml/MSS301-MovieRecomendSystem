@@ -19,10 +19,9 @@ public class SecurityConfig {
                         .pathMatchers("/actuator/**").permitAll()
                         .pathMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/webjars/**", "/*/v3/api-docs").permitAll()
                         .pathMatchers("/api/recommendations/trending", "/api/recommendations/similar").permitAll()
-                        .pathMatchers("/api/**").authenticated()
+                        .pathMatchers("/api/categories/**", "/api/movies/**").permitAll()
                         .anyExchange().permitAll()
-                )
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> {}));
+                );
         return http.build();
     }
 }
