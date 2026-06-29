@@ -33,25 +33,6 @@ services:
       timeout: 5s
       retries: 5
 
-  mongodb:
-    image: mongo:6.0
-    container_name: mongodb
-    restart: unless-stopped
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-root}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-password}
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongodb_data:/data/db
-    networks:
-      - app-network
-    healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   redis:
     image: redis:7-alpine
     container_name: redis
@@ -244,7 +225,7 @@ services:
     command: ["-config.file=/etc/promtail/promtail-config.yaml"]
     volumes:
       - ./infra/promtail/promtail-config.yaml:/etc/promtail/promtail-config.yaml:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
       - loki
     networks:
@@ -347,7 +328,6 @@ services:
       - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/${POSTGRES_DB:-moviedb}
       - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-root}
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-password}
-      - SPRING_DATA_MONGODB_URI=mongodb://${MONGO_ROOT_USER:-root}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/moviedb?authSource=admin
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
       - APP_JWT_SECRET=${JWT_SECRET}
@@ -357,8 +337,6 @@ services:
       - OTEL_METRICS_EXPORTER=none
     depends_on:
       postgres:
-        condition: service_healthy
-      mongodb:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -429,20 +407,19 @@ services:
     container_name: recommendation-service
     restart: unless-stopped
     environment:
-      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-moviedb}
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/movie_recommendation_db
       - REDIS_URL=redis://redis:6379/0
-      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - OTEL_SERVICE_NAME=recommendation-service
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
     ports:
       - "${RECOMMENDATION_SERVICE_PORT:-8000}:8000"
+    volumes:
+      - ./recommendation_backend/artifacts:/app/artifacts:ro
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      kafka:
         condition: service_healthy
       loki:
         condition: service_healthy
@@ -456,34 +433,11 @@ services:
       timeout: 10s
       start_period: 30s
 
-  # ==========================================
-  # HASHICORP VAULT (Secret Management)
-  # ==========================================
-  vault:
-    image: hashicorp/vault:1.15.0
-    container_name: vault
-    restart: unless-stopped
-    ports:
-      - "8200:8200"
-    environment:
-      - VAULT_DEV_ROOT_TOKEN_ID=my-root-token
-      - VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200
-    cap_add:
-      - IPC_LOCK
-    networks:
-      - app-network
-    healthcheck:
-      test: ["CMD", "vault", "status"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
 # ==========================================
 # VOLUMES
 # ==========================================
 volumes:
   postgres_data:
-  mongodb_data:
   redis_data:
   kafka_data:
   mimir_data:

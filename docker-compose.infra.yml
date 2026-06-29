@@ -8,6 +8,9 @@
 
 services:
 
+  # ==========================================
+  # DATABASES & CACHE
+  # ==========================================
   postgres:
     image: postgres:16-alpine
     container_name: postgres
@@ -29,20 +32,6 @@ services:
       timeout: 5s
       retries: 5
 
-  mongodb:
-    image: mongo:6.0
-    container_name: mongodb
-    restart: unless-stopped
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-root}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-password}
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongodb_data:/data/db
-    networks:
-      - app-network
-
   redis:
     image: redis:7-alpine
     container_name: redis
@@ -59,14 +48,17 @@ services:
       timeout: 5s
       retries: 5
 
-  # Kafka KRaft — không cần Zookeeper
+  # ==========================================
+  # MESSAGE BROKER — Kafka KRaft (no Zookeeper)
+  # ==========================================
   kafka:
     image: confluentinc/cp-kafka:7.9.0
     container_name: kafka
     restart: unless-stopped
     ports:
-      - "9092:9092"
-      - "29092:29092"
+      - "9092:9092"   # External (host access)
+      - "29092:29092" # Internal plaintext (exposed for IDE apps on host)
+      - "9101:9101"   # JMX (Prometheus metrics)
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -80,7 +72,10 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_LOG_RETENTION_HOURS: 168
       CLUSTER_ID: ${KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qk}
+      KAFKA_JMX_PORT: 9101
+      KAFKA_JMX_HOSTNAME: kafka
     volumes:
       - kafka_data:/var/lib/kafka/data
     networks:
@@ -101,13 +96,17 @@ services:
     entrypoint: ['/bin/sh', '-c']
     command: |
       "
+      echo 'Waiting for Kafka to be ready...'
+      kafka-topics --bootstrap-server kafka:29092 --list
       echo 'Creating Kafka topics...'
       kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic user.registered    --partitions 1 --replication-factor 1
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic user.status.changed --partitions 1 --replication-factor 1
       kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic movie.clicked       --partitions 1 --replication-factor 1
       kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic movie.watched       --partitions 1 --replication-factor 1
       kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic movie.rated         --partitions 1 --replication-factor 1
       kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic recommendation.generated --partitions 1 --replication-factor 1
-      echo 'Done!'
+      echo 'Topics created:'
+      kafka-topics --bootstrap-server kafka:29092 --list
       "
     networks:
       - app-network
@@ -127,19 +126,108 @@ services:
     networks:
       - app-network
 
-  prometheus:
-    image: prom/prometheus:v2.55.1
-    container_name: prometheus
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:latest
+    container_name: kafka-exporter
+    command: ["--kafka.server=kafka:29092"]
+    ports:
+      - "9308:9308"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  # ==========================================
+  # MONITORING & OBSERVABILITY (LGTM Stack)
+  # ==========================================
+  mimir:
+    image: grafana/mimir:2.12.0
+    container_name: mimir
     restart: unless-stopped
+    user: "0"
+    command: ["-config.file=/etc/mimir/mimir.yaml"]
+    volumes:
+      - ./infra/mimir/mimir.yaml:/etc/mimir/mimir.yaml:ro
+      - mimir_data:/data
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9000"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  prometheus-agent:
+    image: prom/prometheus:v2.55.1
+    container_name: prometheus-agent
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--enable-feature=agent'
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./recommendation_backend/observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
-      - prometheus_data:/prometheus
-    ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
-    # host.docker.internal để scrape apps chạy trên máy host (IDE)
+    # Scrape apps chạy trên máy host (IDE)
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      mimir:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  loki:
+    image: grafana/loki:3.0.0
+    container_name: loki
+    restart: unless-stopped
+    user: "0"
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    volumes:
+      - ./infra/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki_data:/data
+    ports:
+      - "3100:3100"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3100/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  tempo:
+    image: grafana/tempo:2.4.0
+    container_name: tempo
+    restart: unless-stopped
+    user: "0"
+    command: ["-config.file=/etc/tempo/tempo-config.yaml"]
+    volumes:
+      - ./infra/tempo/tempo-config.yaml:/etc/tempo/tempo-config.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "3200:3200"
+      - "4317:4317"
+      - "4318:4318"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3200/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  promtail:
+    image: grafana/promtail:3.0.0
+    container_name: promtail
+    restart: unless-stopped
+    command: ["-config.file=/etc/promtail/promtail-config.yaml"]
+    volumes:
+      - ./infra/promtail/promtail-config.yaml:/etc/promtail/promtail-config.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
     networks:
       - app-network
 
@@ -152,21 +240,35 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
     depends_on:
-      - prometheus
+      mimir:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+      tempo:
+        condition: service_healthy
     networks:
       - app-network
 
+# ==========================================
+# VOLUMES
+# ==========================================
 volumes:
   postgres_data:
-  mongodb_data:
   redis_data:
   kafka_data:
-  prometheus_data:
+  mimir_data:
+  loki_data:
+  tempo_data:
   grafana_data:
 
+# ==========================================
+# NETWORKS
+# ==========================================
 networks:
   app-network:
     driver: bridge
