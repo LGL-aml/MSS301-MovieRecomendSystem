@@ -15,7 +15,13 @@ import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.MovieCategoryRepository;
 import com.movie.userservice.repository.MovieCountryRepository;
 import com.movie.userservice.repository.MovieRepository;
+import com.movie.userservice.repository.EpisodeRepository;
 import com.movie.userservice.service.MovieCatalogService;
+import com.movie.userservice.service.StreamTokenService;
+import com.movie.userservice.dto.response.CatalogServerResponse;
+import com.movie.userservice.dto.response.CatalogEpisodeResponse;
+import com.movie.userservice.entity.Episode;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -28,7 +34,10 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+
 
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
@@ -45,6 +54,9 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     private final MovieRepository movieRepository;
     private final MovieCategoryRepository movieCategoryRepository;
     private final MovieCountryRepository movieCountryRepository;
+    private final EpisodeRepository episodeRepository;
+    private final StreamTokenService streamTokenService;
+
 
     @Override
     public CatalogMoviePageResponse getAllMovies(int page, int limit) {
@@ -192,8 +204,33 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         Movie movie = movieRepository.findBySlug(slug)
                 .filter(Movie::isVisible)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
-        return toMovieResponse(movie);
+        
+        List<Episode> episodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
+        List<CatalogServerResponse> serverResponses = null;
+        
+        if (!episodes.isEmpty()) {
+            Map<String, List<Episode>> groupedByServer = episodes.stream()
+                    .collect(Collectors.groupingBy(
+                            ep -> ep.getSourceServerName() != null ? ep.getSourceServerName() : "Server 1"
+                    ));
+
+            // We construct the proxy stream URL
+            String baseUrl = "http://localhost:8080/api/stream"; // TODO: Should be from config
+            
+            serverResponses = groupedByServer.entrySet().stream()
+                    .map(entry -> {
+                        List<CatalogEpisodeResponse> items = entry.getValue().stream().map(ep -> {
+                            String token = streamTokenService.generateToken(movie.getId().toString(), ep.getId().toString());
+                            String streamUrl = baseUrl + "?movieId=" + movie.getId() + "&episodeId=" + ep.getId() + "&token=" + token;
+                            return new CatalogEpisodeResponse(ep.getSourceEpisodeName(), ep.getEpisodeSlug(), streamUrl);
+                        }).toList();
+                        return new CatalogServerResponse(entry.getKey(), items);
+                    }).toList();
+        }
+
+        return toMovieResponse(movie, serverResponses);
     }
+
 
     @Override
     public CatalogMovieListResponse getRelatedMovies(String slug, int limit) {
@@ -272,6 +309,10 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     }
 
     private CatalogMovieResponse toMovieResponse(Movie movie) {
+        return toMovieResponse(movie, null);
+    }
+
+    private CatalogMovieResponse toMovieResponse(Movie movie, List<CatalogServerResponse> episodes) {
         List<CatalogMovieTaxonomyResponse> categories = movie.getCategories().stream()
                 .map(this::toTaxonomyResponse)
                 .toList();
@@ -301,7 +342,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                         movie.getTmdbVoteCount(),
                         movie.getTmdbVoteAverage(),
                         movie.getTmdbVoteCount()
-                )
+                ),
+                episodes
         );
     }
 
