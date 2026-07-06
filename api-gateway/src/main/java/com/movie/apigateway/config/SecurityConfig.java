@@ -36,8 +36,8 @@ public class SecurityConfig {
                                                                 "/api/identity/register")
                                                 .permitAll()
                                                 .pathMatchers("/api/iam/auth/**").permitAll()
-                                                // Actuator & Swagger docs
-                                                .pathMatchers("/actuator/**", "/actuator/health", "/actuator/info").permitAll()
+                                                // Actuator & Swagger docs & error
+                                                .pathMatchers("/actuator/**", "/actuator/health", "/actuator/info", "/error").permitAll()
                                                 .pathMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
                                                                 "/webjars/**", "/*/v3/api-docs")
                                                 .permitAll()
