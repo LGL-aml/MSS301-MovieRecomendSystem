@@ -47,6 +47,11 @@ spring:
               predicates:
                 - Path=/api/categories/**
 
+            - id: core-service-stream
+              uri: lb://core-service
+              predicates:
+                - Path=/api/stream/**
+
             - id: core-service-admin
               uri: lb://core-service
               predicates:
@@ -88,6 +93,8 @@ spring:
                   - "http://localhost:8080"
                   - "http://localhost:8081"
                   - "http://localhost:8082"
+                  - "http://localhost:63342"
+                  - "https://hlsjs.video-dev.org"
                 allowedMethods:
                   - GET
                   - POST

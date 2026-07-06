@@ -6,8 +6,10 @@ import com.movie.userservice.dto.request.UpdateUserStatusRequest;
 import com.movie.userservice.dto.response.AdminUserStatsResponse;
 import com.movie.userservice.dto.response.ApiResponse;
 import com.movie.userservice.dto.response.UserProfileResponse;
+import com.movie.userservice.dto.response.WatchlistResponse;
 import com.movie.userservice.enums.UserStatus;
 import com.movie.userservice.service.UserProfileService;
+import com.movie.userservice.service.WatchlistService;
 import com.movie.userservice.util.JwtUserContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,6 +30,7 @@ import java.util.UUID;
 public class UserProfileController {
 
     private final UserProfileService userProfileService;
+    private final WatchlistService watchlistService;
 
     @GetMapping("/me")
     @Operation(summary = "Get current user profile")
@@ -133,5 +136,42 @@ public class UserProfileController {
         JwtUserContext.verifyAdminRole();
         Page<UserProfileResponse> response = userProfileService.searchUsers(keyword, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
+    // ========== WATCHLIST ENDPOINTS ==========
+
+    @GetMapping("/watchlist")
+    @Operation(summary = "Get current user's watchlist")
+    public ResponseEntity<ApiResponse<Page<WatchlistResponse>>> getMyWatchlist(Pageable pageable) {
+        Page<WatchlistResponse> response = watchlistService.getMyWatchlist(pageable);
+        return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
+    @GetMapping("/watchlist/count")
+    @Operation(summary = "Get watchlist count for current user")
+    public ResponseEntity<ApiResponse<Long>> getWatchlistCount() {
+        long count = watchlistService.getWatchlistCount();
+        return ResponseEntity.ok(ApiResponse.success(count, "Success"));
+    }
+
+    @GetMapping("/watchlist/check/{movieId}")
+    @Operation(summary = "Check if movie is in watchlist")
+    public ResponseEntity<ApiResponse<Boolean>> checkWatchlist(@PathVariable UUID movieId) {
+        boolean exists = watchlistService.isInWatchlist(movieId);
+        return ResponseEntity.ok(ApiResponse.success(exists, "Success"));
+    }
+
+    @PostMapping("/watchlist/{movieId}")
+    @Operation(summary = "Add movie to watchlist")
+    public ResponseEntity<ApiResponse<WatchlistResponse>> addToWatchlist(@PathVariable UUID movieId) {
+        WatchlistResponse response = watchlistService.addToWatchlist(movieId);
+        return ResponseEntity.ok(ApiResponse.success(response, "Movie added to watchlist"));
+    }
+
+    @DeleteMapping("/watchlist/{movieId}")
+    @Operation(summary = "Remove movie from watchlist")
+    public ResponseEntity<ApiResponse<WatchlistResponse>> removeFromWatchlist(@PathVariable UUID movieId) {
+        WatchlistResponse response = watchlistService.removeFromWatchlist(movieId);
+        return ResponseEntity.ok(ApiResponse.success(response, "Movie removed from watchlist"));
     }
 }

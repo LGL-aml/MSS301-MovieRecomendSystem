@@ -21,28 +21,43 @@ import java.util.Map;
 @EnableWebFluxSecurity
 public class SecurityConfig {
 
-    @Bean
-    public SecurityWebFilterChain springSecurityFilterChain(ServerHttpSecurity http) {
-        http
-                .csrf(ServerHttpSecurity.CsrfSpec::disable)
-                .authorizeExchange(exchanges -> exchanges
-                        .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .pathMatchers(HttpMethod.POST, "/api/identity/register").permitAll()
-                        .pathMatchers("/actuator/health", "/actuator/info").permitAll()
-                        .pathMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
-                                "/webjars/**", "/*/v3/api-docs").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/api/movies/**", "/api/categories/**").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/api/stream/**").permitAll()
-                        .pathMatchers(HttpMethod.GET,
-                                "/api/recommendations/trending",
-                                "/api/recommendations/similar").permitAll()
-                        .pathMatchers("/api/admin/**", "/api/identity/admin/**", "/api/users/admin/**")
-                                .access(adminRequired())
-                        .anyExchange().authenticated()
-                )
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(org.springframework.security.config.Customizer.withDefaults()));
-        return http.build();
-    }
+        @Bean
+        public SecurityWebFilterChain springSecurityFilterChain(ServerHttpSecurity http) {
+                http
+                                .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                                .authorizeExchange(exchanges -> exchanges
+                                                .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                                                // Public IAM / Identity auth endpoints
+                                                .pathMatchers(HttpMethod.POST,
+                                                                "/api/iam/auth/login",
+                                                                "/api/iam/auth/register",
+                                                                "/api/iam/auth/refresh-token",
+                                                                "/api/iam/auth/validate-token",
+                                                                "/api/identity/register")
+                                                .permitAll()
+                                                .pathMatchers("/api/iam/auth/**").permitAll()
+                                                // Actuator & Swagger docs & error
+                                                .pathMatchers("/actuator/**", "/actuator/health", "/actuator/info", "/error").permitAll()
+                                                .pathMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
+                                                                "/webjars/**", "/*/v3/api-docs")
+                                                .permitAll()
+                                                // Public catalog & stream content
+                                                .pathMatchers(HttpMethod.GET, "/api/movies/**", "/api/categories/**",
+                                                                "/api/stream/**")
+                                                .permitAll()
+                                                .pathMatchers(HttpMethod.GET,
+                                                                "/api/recommendations/trending",
+                                                                "/api/recommendations/similar")
+                                                .permitAll()
+                                                // Admin restrictions
+                                                .pathMatchers("/api/admin/**", "/api/identity/admin/**", "/api/users/admin/**")
+                                                .access(adminRequired())
+                                                // Everything else requires authentication
+                                                .anyExchange().authenticated())
+                                .oauth2ResourceServer(oauth2 -> oauth2
+                                                .jwt(org.springframework.security.config.Customizer.withDefaults()));
+                return http.build();
+        }
 
     private ReactiveAuthorizationManager<AuthorizationContext> adminRequired() {
         return (authentication, context) -> authentication
