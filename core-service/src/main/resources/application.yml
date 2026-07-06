@@ -1,5 +1,5 @@
 server:
-  port: 8081
+  port: 8084
 
 spring:
   application:
@@ -14,7 +14,7 @@ spring:
 
   datasource:
     url: jdbc:postgresql://localhost:5432/moviedb
-    username: postgres
+    username: root
     password: password
   data:
     mongodb:
@@ -49,10 +49,12 @@ app:
   kafka:
     enabled: true
   jwt:
-    # 256-bit or more base64 encoded secret for development
     secret: 4b2c1f9d5e7a8f3b4c1d2e9f5a8b7c6d4e1f3a2b5c7d8e9f0a1b2c3d4e5f6a7b
     expiration-ms: 3600000
     refresh-expiration-ms: 86400000
+  stream:
+    cookie-secure: false
+    allowed-origins: http://localhost:3000,http://localhost:8080,http://localhost:8081,http://localhost:54254,https://hlsjs.video-dev.org
 
 springdoc:
   api-docs:

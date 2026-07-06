@@ -12,7 +12,10 @@ public enum ErrorCode {
     RESOURCE_NOT_FOUND("Resource not found", HttpStatus.NOT_FOUND),
     UNAUTHORIZED("Unauthorized", HttpStatus.UNAUTHORIZED),
     UNAUTHORIZED_ACCESS("Unauthorized access", HttpStatus.FORBIDDEN),
-    INTERNAL_SERVER_ERROR("Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
+    INTERNAL_SERVER_ERROR("Internal server error", HttpStatus.INTERNAL_SERVER_ERROR),
+    MOVIE_NOT_FOUND("Movie not found", HttpStatus.NOT_FOUND),
+    WATCHLIST_NOT_FOUND("Movie not in watchlist", HttpStatus.NOT_FOUND),
+    WATCHLIST_ALREADY_EXISTS("Movie already in watchlist", HttpStatus.CONFLICT);
 
     private final String message;
     private final HttpStatus status;

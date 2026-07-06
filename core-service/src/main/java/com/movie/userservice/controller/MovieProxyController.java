@@ -1,0 +1,263 @@
+package com.movie.userservice.controller;
+
+import com.movie.userservice.dto.request.StreamTokenRequest;
+import com.movie.userservice.dto.response.ApiResponse;
+import com.movie.userservice.dto.response.StreamTokenResponse;
+import com.movie.userservice.service.StreamTokenService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/stream")
+@RequiredArgsConstructor
+@Slf4j
+@Tag(name = "Movie Stream Proxy", description = "Secure streaming proxy APIs with cookie verification and hotlink prevention")
+public class MovieProxyController {
+
+    private final StreamTokenService streamTokenService;
+
+    @Value("${app.stream.cookie-secure:true}")
+    private boolean cookieSecure;
+
+    @Value("${app.stream.allowed-origins:http://localhost:3000,http://localhost:8080,http://localhost:8081}")
+    private List<String> allowedOrigins;
+
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.ALWAYS)
+            .build();
+
+    @PostMapping("/token")
+    @Operation(summary = "Generate stream OTT token")
+    public ResponseEntity<ApiResponse<StreamTokenResponse>> generateTokenPost(
+            @RequestBody StreamTokenRequest tokenRequest) {
+        return ResponseEntity.ok(ApiResponse.success(
+                streamTokenService.generateToken(tokenRequest),
+                "Success"));
+    }
+
+    @GetMapping("/token")
+    @Operation(summary = "Generate stream OTT token")
+    public ResponseEntity<ApiResponse<StreamTokenResponse>> generateTokenGet(
+            @RequestParam(required = false) String m3u8Url,
+            @RequestParam(required = false) String episodeId) {
+        StreamTokenRequest tokenRequest = StreamTokenRequest.builder()
+                .m3u8Url(m3u8Url)
+                .episodeId(episodeId)
+                .build();
+        return ResponseEntity.ok(ApiResponse.success(
+                streamTokenService.generateToken(tokenRequest),
+                "Success"));
+    }
+
+    @GetMapping("/watch.m3u8")
+    @Operation(summary = "Watch entry point, validates token and sets stream session cookie")
+    public void watch(
+            @RequestParam String token,
+            HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        if (!isAllowedOrigin(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied: hotlinking is blocked");
+            return;
+        }
+
+        String targetM3u8Url = streamTokenService.useToken(token);
+        if (targetM3u8Url == null) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid or expired streaming token");
+            return;
+        }
+
+        String sessionId = UUID.randomUUID().toString().replace("-", "");
+        String remoteBaseUrl = extractBaseUrl(targetM3u8Url);
+        streamTokenService.registerSession(sessionId, remoteBaseUrl);
+
+        ResponseCookie cookie = ResponseCookie.from("streamSession", sessionId)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite("Strict")
+                .path("/api/stream/")
+                .maxAge(3 * 3600)
+                .build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, cookie.toString());
+
+        log.info("Initialized watch session {} for url: {}", sessionId, targetM3u8Url);
+
+        proxyRequest(targetM3u8Url, request, response);
+    }
+
+    @GetMapping("/{*subpath}")
+    @Operation(summary = "Proxy HLS sub-playlists and ts segments")
+    public void proxyStream(
+            @PathVariable String subpath,
+            HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        if (!isAllowedOrigin(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied: hotlinking is blocked");
+            return;
+        }
+
+        String sessionId = getSessionIdFromCookie(request);
+        if (sessionId == null || !streamTokenService.isSessionValid(sessionId)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Unauthorized stream session");
+            return;
+        }
+
+        String remoteBaseUrl = streamTokenService.getRemoteBaseUrl(sessionId);
+        if (remoteBaseUrl == null) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Expired stream session");
+            return;
+        }
+
+        String cleanSubpath = subpath;
+        if (cleanSubpath.startsWith("/")) {
+            cleanSubpath = cleanSubpath.substring(1);
+        }
+
+        String targetUrl = remoteBaseUrl + cleanSubpath;
+        String queryString = request.getQueryString();
+        if (queryString != null && !queryString.isEmpty()) {
+            targetUrl += "?" + queryString;
+        }
+
+        log.debug("Proxying stream resource to: {}", targetUrl);
+
+        // 4. Proxy the request
+        proxyRequest(targetUrl, request, response);
+    }
+
+    private String getSessionIdFromCookie(HttpServletRequest request) {
+        if (request.getCookies() != null) {
+            for (Cookie cookie : request.getCookies()) {
+                if ("streamSession".equals(cookie.getName())) {
+                    return cookie.getValue();
+                }
+            }
+        }
+        return null;
+    }
+
+    private void proxyRequest(String targetUrl, HttpServletRequest request, HttpServletResponse response) {
+        if (targetUrl == null || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
+            log.error("Invalid proxy target URL (not an HTTP/HTTPS URL): {}", targetUrl);
+            try {
+                response.sendError(HttpServletResponse.SC_BAD_GATEWAY,
+                        "Invalid stream source URL: expected an HTTP/HTTPS URL but got: " + targetUrl);
+            } catch (IOException ioException) {
+                log.error("Failed to send error response", ioException);
+            }
+            return;
+        }
+
+        try {
+            HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(targetUrl))
+                    .GET();
+
+            String userAgent = request.getHeader("User-Agent");
+            if (userAgent != null) {
+                requestBuilder.header("User-Agent", userAgent);
+            }
+
+            String range = request.getHeader("Range");
+            if (range != null) {
+                requestBuilder.header("Range", range);
+            }
+
+            HttpRequest remoteRequest = requestBuilder.build();
+            HttpResponse<InputStream> remoteResponse = httpClient.send(
+                    remoteRequest,
+                    HttpResponse.BodyHandlers.ofInputStream());
+
+            response.setStatus(remoteResponse.statusCode());
+
+            remoteResponse.headers().firstValue("Content-Type").ifPresent(response::setContentType);
+            remoteResponse.headers().firstValue("Content-Length")
+                    .ifPresent(len -> response.setHeader("Content-Length", len));
+            remoteResponse.headers().firstValue("Accept-Ranges")
+                    .ifPresent(val -> response.setHeader("Accept-Ranges", val));
+            remoteResponse.headers().firstValue("Content-Range")
+                    .ifPresent(val -> response.setHeader("Content-Range", val));
+            remoteResponse.headers().firstValue("Content-Disposition")
+                    .ifPresent(val -> response.setHeader("Content-Disposition", val));
+
+            try (InputStream in = remoteResponse.body();
+                    OutputStream out = response.getOutputStream()) {
+                if (in != null) {
+                    in.transferTo(out);
+                }
+            }
+        } catch (Exception e) {
+            log.error("Failed to proxy request to target: " + targetUrl, e);
+            try {
+                if (!response.isCommitted()) {
+                    response.sendError(HttpServletResponse.SC_BAD_GATEWAY, "Gateway streaming error: " + e.getMessage());
+                }
+            } catch (IOException ioException) {
+                log.error("Failed to send SC_BAD_GATEWAY error", ioException);
+            }
+        }
+    }
+
+    private boolean isAllowedOrigin(HttpServletRequest request) {
+        String referer = request.getHeader("Referer");
+        String origin = request.getHeader("Origin");
+
+        log.debug("Verifying headers - Referer: {}, Origin: {}", referer, origin);
+
+        if (referer != null && !referer.isEmpty()) {
+            boolean match = false;
+            for (String allowed : allowedOrigins) {
+                if (referer.startsWith(allowed)) {
+                    match = true;
+                    break;
+                }
+            }
+            if (!match) {
+                log.warn("Access denied: Referer '{}' is not in allowed origins", referer);
+                return false;
+            }
+        }
+
+        if (origin != null && !origin.isEmpty()) {
+            boolean match = false;
+            for (String allowed : allowedOrigins) {
+                if (origin.startsWith(allowed)) {
+                    match = true;
+                    break;
+                }
+            }
+            if (!match) {
+                log.warn("Access denied: Origin '{}' is not in allowed origins", origin);
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private String extractBaseUrl(String url) {
+        int lastSlash = url.lastIndexOf('/');
+        if (lastSlash != -1) {
+            return url.substring(0, lastSlash + 1);
+        }
+        return url;
+    }
+}

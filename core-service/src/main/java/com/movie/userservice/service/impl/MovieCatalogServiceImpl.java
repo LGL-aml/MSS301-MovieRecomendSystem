@@ -7,16 +7,21 @@ import com.movie.userservice.dto.response.CatalogMovieResponse;
 import com.movie.userservice.dto.response.CatalogMovieTaxonomyResponse;
 import com.movie.userservice.dto.response.CatalogMovieTmdbResponse;
 import com.movie.userservice.dto.response.CatalogPaginationResponse;
+import com.movie.userservice.entity.Episode;
 import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.MovieCategory;
 import com.movie.userservice.entity.MovieCountry;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
+import com.movie.userservice.repository.EpisodeRepository;
 import com.movie.userservice.repository.MovieCategoryRepository;
 import com.movie.userservice.repository.MovieCountryRepository;
 import com.movie.userservice.repository.MovieRepository;
+import com.movie.userservice.service.ApiSyncService;
 import com.movie.userservice.service.MovieCatalogService;
+import com.movie.userservice.service.StreamTokenService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -40,11 +45,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
+@Slf4j
 public class MovieCatalogServiceImpl implements MovieCatalogService {
 
     private final MovieRepository movieRepository;
     private final MovieCategoryRepository movieCategoryRepository;
     private final MovieCountryRepository movieCountryRepository;
+    private final EpisodeRepository episodeRepository;
+    private final ApiSyncService apiSyncService;
+    private final StreamTokenService streamTokenService;
 
     @Override
     public CatalogMoviePageResponse getAllMovies(int page, int limit) {
@@ -188,11 +197,39 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     }
 
     @Override
+    @Transactional
     public CatalogMovieResponse getMovieDetail(String slug) {
         Movie movie = movieRepository.findBySlug(slug)
                 .filter(Movie::isVisible)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
-        return toMovieResponse(movie);
+        List<Episode> episodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
+        if (episodes.isEmpty()) {
+            try {
+                log.info("No episodes found for movie {}. Auto-syncing from API...", slug);
+                apiSyncService.syncSingleMovieBySlug(slug);
+                episodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
+                // Reload movie details since sync might update them
+                movie = movieRepository.findById(movie.getId()).orElse(movie);
+            } catch (Exception e) {
+                log.error("Failed to auto-sync movie detail for slug: {}", slug, e);
+            }
+        }
+        String streamUrl = null;
+        if (!episodes.isEmpty()) {
+            Episode firstEpisode = episodes.get(0);
+            if (firstEpisode.getSourceM3u8Link() != null) {
+                try {
+                    streamUrl = streamTokenService.generateToken(
+                            com.movie.userservice.dto.request.StreamTokenRequest.builder()
+                                    .episodeId(firstEpisode.getId().toString())
+                                    .build()
+                    ).getStreamUrl();
+                } catch (Exception e) {
+                    log.error("Failed to generate secure stream URL for episode {}", firstEpisode.getId(), e);
+                }
+            }
+        }
+        return toMovieResponse(movie, streamUrl);
     }
 
     @Override
@@ -272,6 +309,10 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     }
 
     private CatalogMovieResponse toMovieResponse(Movie movie) {
+        return toMovieResponse(movie, null);
+    }
+
+    private CatalogMovieResponse toMovieResponse(Movie movie, String m3u8Url) {
         List<CatalogMovieTaxonomyResponse> categories = movie.getCategories().stream()
                 .map(this::toTaxonomyResponse)
                 .toList();
@@ -301,7 +342,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                         movie.getTmdbVoteCount(),
                         movie.getTmdbVoteAverage(),
                         movie.getTmdbVoteCount()
-                )
+                ),
+                m3u8Url
         );
     }
 

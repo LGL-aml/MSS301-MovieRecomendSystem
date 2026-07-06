@@ -120,7 +120,7 @@ public class ApiSyncServiceImpl implements ApiSyncService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void syncSingleMovieBySlug(String slug) {
         ApiSource source = apiSourceRepository.findByCode("KKPHIM").orElseThrow(() -> new RuntimeException("KKPHIM source not found"));
         KkPhimDetailResponse detailResp = apiClient.getMovieDetail(source, slug);
