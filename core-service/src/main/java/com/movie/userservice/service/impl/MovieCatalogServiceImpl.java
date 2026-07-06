@@ -23,6 +23,7 @@ import com.movie.userservice.dto.response.CatalogEpisodeResponse;
 import com.movie.userservice.entity.Episode;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -57,6 +58,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     private final EpisodeRepository episodeRepository;
     private final StreamTokenService streamTokenService;
 
+    @Value("${app.stream.base-url:http://localhost:8080/api/stream}")
+    private String streamBaseUrl;
 
     @Override
     public CatalogMoviePageResponse getAllMovies(int page, int limit) {
@@ -215,7 +218,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                     ));
 
             // We construct the proxy stream URL
-            String baseUrl = "http://localhost:8080/api/stream"; // TODO: Should be from config
+            String baseUrl = streamBaseUrl;
             
             serverResponses = groupedByServer.entrySet().stream()
                     .map(entry -> {

@@ -3,9 +3,19 @@ package com.movie.apigateway.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.ReactiveAuthorizationManager;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.authorization.AuthorizationContext;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 
 @Configuration
 @EnableWebFluxSecurity
@@ -16,27 +26,49 @@ public class SecurityConfig {
         http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .authorizeExchange(exchanges -> exchanges
-                        // Public auth endpoints (login, register, refresh)
-                        .pathMatchers(HttpMethod.POST,
-                                "/api/iam/auth/login",
-                                "/api/iam/auth/register",
-                                "/api/iam/auth/refresh-token",
-                                "/api/iam/auth/validate-token").permitAll()
-                        // Keycloak OIDC passthrough (certs, userinfo, token)
-                        .pathMatchers("/api/iam/auth/**").permitAll()
-                        // Actuator & docs — public
-                        .pathMatchers("/actuator/**").permitAll()
+                        .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/api/identity/register").permitAll()
+                        .pathMatchers("/actuator/health", "/actuator/info").permitAll()
                         .pathMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
                                 "/webjars/**", "/*/v3/api-docs").permitAll()
-                        // Public content
                         .pathMatchers(HttpMethod.GET, "/api/movies/**", "/api/categories/**").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/api/stream/**").permitAll()
                         .pathMatchers(HttpMethod.GET,
                                 "/api/recommendations/trending",
                                 "/api/recommendations/similar").permitAll()
-                        // Everything else requires a valid Keycloak JWT
+                        .pathMatchers("/api/admin/**", "/api/identity/admin/**", "/api/users/admin/**")
+                                .access(adminRequired())
                         .anyExchange().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(org.springframework.security.config.Customizer.withDefaults()));
         return http.build();
+    }
+
+    private ReactiveAuthorizationManager<AuthorizationContext> adminRequired() {
+        return (authentication, context) -> authentication
+                .map(auth -> new AuthorizationDecision(hasAdminRole(auth)))
+                .defaultIfEmpty(new AuthorizationDecision(false));
+    }
+
+    static boolean hasAdminRole(Authentication auth) {
+        if (!(auth instanceof JwtAuthenticationToken jwtAuth)) {
+            return false;
+        }
+        Jwt jwt = jwtAuth.getToken();
+
+        Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
+        if (realmAccess != null) {
+            Object roles = realmAccess.get("roles");
+            if (roles instanceof Collection<?> coll && coll.contains("ADMIN")) {
+                return true;
+            }
+        }
+
+        Object flatRoles = jwt.getClaim("roles");
+        if (flatRoles instanceof Collection<?> coll && coll.contains("ADMIN")) {
+            return true;
+        }
+
+        return false;
     }
 }

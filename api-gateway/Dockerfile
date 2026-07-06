@@ -11,7 +11,7 @@ WORKDIR /workspace
 COPY pom.xml ./
 COPY api-gateway/pom.xml api-gateway/
 COPY discovery-server/pom.xml discovery-server/
-COPY iam-service/pom.xml iam-service/
+COPY identity-service/pom.xml identity-service/
 COPY core-service/pom.xml core-service/
 
 RUN apk add --no-cache maven && \

@@ -12,13 +12,17 @@ spring:
       authentication: TOKEN
       token: ${SPRING_CLOUD_VAULT_TOKEN:my-root-token}
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8082/realms/lauphim-realm}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8082/realms/lauphim-realm/protocol/openid-connect/certs}
+
   datasource:
     url: jdbc:postgresql://localhost:5432/moviedb
     username: postgres
     password: password
-  data:
-    mongodb:
-      uri: mongodb://root:password@localhost:27017/moviedb?authSource=admin
   jpa:
     hibernate:
       ddl-auto: update
@@ -48,11 +52,12 @@ eureka:
 app:
   kafka:
     enabled: true
-  jwt:
-    # 256-bit or more base64 encoded secret for development
-    secret: 4b2c1f9d5e7a8f3b4c1d2e9f5a8b7c6d4e1f3a2b5c7d8e9f0a1b2c3d4e5f6a7b
-    expiration-ms: 3600000
-    refresh-expiration-ms: 86400000
+  stream:
+    base-url: ${STREAM_BASE_URL:http://localhost:8080/api/stream}
+
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  expiration-ms: 3600000
 
 springdoc:
   api-docs:
