@@ -7,6 +7,8 @@ import com.movie.userservice.dto.response.CatalogMovieResponse;
 import com.movie.userservice.dto.response.CatalogMovieTaxonomyResponse;
 import com.movie.userservice.dto.response.CatalogMovieTmdbResponse;
 import com.movie.userservice.dto.response.CatalogPaginationResponse;
+import com.movie.userservice.dto.response.CatalogServerResponse;
+import com.movie.userservice.dto.response.CatalogEpisodeResponse;
 import com.movie.userservice.entity.Episode;
 import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.MovieCategory;
@@ -33,7 +35,10 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+
 
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
@@ -214,23 +219,55 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 log.error("Failed to auto-sync movie detail for slug: {}", slug, e);
             }
         }
-        String streamUrl = null;
+        String firstEpisodeStreamUrl = null;
+        List<CatalogServerResponse> serverResponses = new ArrayList<>();
+
         if (!episodes.isEmpty()) {
+            // 1. Populate the first episode's m3u8Url for quick play (backward compatibility)
             Episode firstEpisode = episodes.get(0);
             if (firstEpisode.getSourceM3u8Link() != null) {
                 try {
-                    streamUrl = streamTokenService.generateToken(
+                    firstEpisodeStreamUrl = streamTokenService.generateToken(
                             com.movie.userservice.dto.request.StreamTokenRequest.builder()
                                     .episodeId(firstEpisode.getId().toString())
                                     .build()
                     ).getStreamUrl();
                 } catch (Exception e) {
-                    log.error("Failed to generate secure stream URL for episode {}", firstEpisode.getId(), e);
+                    log.error("Failed to generate secure stream URL for first episode {}", firstEpisode.getId(), e);
                 }
             }
+
+            // 2. Populate the full episodes list grouped by server name
+            Map<String, List<Episode>> groupedByServer = episodes.stream()
+                    .collect(Collectors.groupingBy(
+                            ep -> ep.getSourceServerName() != null && !ep.getSourceServerName().isBlank()
+                                    ? ep.getSourceServerName() : "Server 1"
+                    ));
+
+            serverResponses = groupedByServer.entrySet().stream()
+                    .map(entry -> {
+                        List<CatalogEpisodeResponse> items = entry.getValue().stream().map(ep -> {
+                            String epStreamUrl = null;
+                            if (ep.getSourceM3u8Link() != null) {
+                                try {
+                                    epStreamUrl = streamTokenService.generateToken(
+                                            com.movie.userservice.dto.request.StreamTokenRequest.builder()
+                                                    .episodeId(ep.getId().toString())
+                                                    .build()
+                                    ).getStreamUrl();
+                                } catch (Exception e) {
+                                    log.error("Failed to generate secure stream URL for episode {}", ep.getId(), e);
+                                }
+                            }
+                            return new CatalogEpisodeResponse(ep.getSourceEpisodeName(), ep.getEpisodeSlug(), epStreamUrl);
+                        }).toList();
+                        return new CatalogServerResponse(entry.getKey(), items);
+                    }).toList();
         }
-        return toMovieResponse(movie, streamUrl);
+
+        return toMovieResponse(movie, firstEpisodeStreamUrl, serverResponses);
     }
+
 
     @Override
     public CatalogMovieListResponse getRelatedMovies(String slug, int limit) {
@@ -309,10 +346,14 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     }
 
     private CatalogMovieResponse toMovieResponse(Movie movie) {
-        return toMovieResponse(movie, null);
+        return toMovieResponse(movie, null, null);
     }
 
     private CatalogMovieResponse toMovieResponse(Movie movie, String m3u8Url) {
+        return toMovieResponse(movie, m3u8Url, null);
+    }
+
+    private CatalogMovieResponse toMovieResponse(Movie movie, String m3u8Url, List<CatalogServerResponse> episodes) {
         List<CatalogMovieTaxonomyResponse> categories = movie.getCategories().stream()
                 .map(this::toTaxonomyResponse)
                 .toList();
@@ -343,7 +384,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                         movie.getTmdbVoteAverage(),
                         movie.getTmdbVoteCount()
                 ),
-                m3u8Url
+                m3u8Url,
+                episodes
         );
     }
 

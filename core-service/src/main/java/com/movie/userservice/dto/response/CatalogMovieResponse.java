@@ -21,6 +21,7 @@ public record CatalogMovieResponse(
         List<CatalogMovieTaxonomyResponse> category,
         List<CatalogMovieTaxonomyResponse> country,
         CatalogMovieTmdbResponse tmdb,
-        @JsonProperty("m3u8Url") String m3u8Url
+        @JsonProperty("m3u8Url") String m3u8Url,
+        List<CatalogServerResponse> episodes
 ) {
 }

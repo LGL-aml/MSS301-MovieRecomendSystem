@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -57,6 +58,7 @@ public class UserProfileController {
     @GetMapping("/{accountId}")
     @Operation(summary = "Get user profile by account ID")
     public ResponseEntity<ApiResponse<UserProfileResponse>> getProfile(@PathVariable UUID accountId) {
+        JwtUserContext.verifySelfOrAdmin(accountId);
         UserProfileResponse response = userProfileService.getProfileByAccountId(accountId);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
@@ -66,22 +68,23 @@ public class UserProfileController {
     public ResponseEntity<ApiResponse<UserProfileResponse>> updateProfile(
             @PathVariable UUID accountId,
             @Valid @RequestBody UpdateUserProfileRequest request) {
-        // In real app, we should check if JwtUserContext.getCurrentAccountId() == accountId
+        JwtUserContext.verifySelfOnly(accountId);
         UserProfileResponse response = userProfileService.updateProfile(accountId, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Profile updated successfully"));
     }
 
     @PatchMapping("/{accountId}/status")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Update user status (Admin only)")
     public ResponseEntity<ApiResponse<UserProfileResponse>> updateStatus(
             @PathVariable UUID accountId,
             @Valid @RequestBody UpdateUserStatusRequest request) {
-        // Admin authorization check could be added here
         UserProfileResponse response = userProfileService.updateStatus(accountId, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Status updated successfully"));
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Get all users with pagination")
     public ResponseEntity<ApiResponse<Page<UserProfileResponse>>> getAllUsers(Pageable pageable) {
         Page<UserProfileResponse> response = userProfileService.getAllUsers(pageable);

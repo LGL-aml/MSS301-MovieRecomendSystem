@@ -21,7 +21,7 @@
         <module>api-gateway</module>
         <module>discovery-server</module>
         <module>core-service</module>
-        <module>iam-service</module>
+        <module>identity-service</module>
     </modules>
 
     <properties>

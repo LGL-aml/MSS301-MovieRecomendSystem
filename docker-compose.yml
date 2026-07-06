@@ -311,14 +311,14 @@ services:
       start_period: 40s
 
   # ==========================================
-  # IAM SERVICE (Keycloak Adapter)
+  # IDENTITY SERVICE (User lifecycle)
   # ==========================================
-  iam-service:
+  identity-service:
     build:
       context: .
-      dockerfile: iam-service/Dockerfile
-    image: mss301/iam-service:latest
-    container_name: iam-service
+      dockerfile: identity-service/Dockerfile
+    image: mss301/identity-service:latest
+    container_name: identity-service
     restart: unless-stopped
     ports:
       - "8083:8082"
@@ -326,12 +326,16 @@ services:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_PORT=8082
       - KEYCLOAK_SERVER_URL=http://keycloak:8080
-      - KEYCLOAK_CLIENT_SECRET=${KEYCLOAK_CLIENT_SECRET:-my-client-secret}
+      - KEYCLOAK_ISSUER_URI=http://localhost:8082/realms/lauphim-realm
+      - KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs
+      - KEYCLOAK_IDENTITY_CLIENT_ID=${KEYCLOAK_IDENTITY_CLIENT_ID:-lauphim-identity-svc}
+      - KEYCLOAK_IDENTITY_CLIENT_SECRET=${KEYCLOAK_IDENTITY_CLIENT_SECRET:-identity-svc-secret-change-me}
+      - KEYCLOAK_AUTH_MODE=admin
       - KEYCLOAK_ADMIN_USERNAME=${KEYCLOAK_ADMIN_USERNAME:-admin}
       - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:-admin}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
-      - OTEL_SERVICE_NAME=iam-service
+      - OTEL_SERVICE_NAME=identity-service
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
       - OTEL_METRICS_EXPORTER=none
@@ -371,6 +375,9 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-password}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
+      - KEYCLOAK_ISSUER_URI=${KEYCLOAK_ISSUER_URI:-http://localhost:8082/realms/lauphim-realm}
+      - KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs
+      - STREAM_BASE_URL=${STREAM_BASE_URL:-http://localhost:8080/api/stream}
       - OTEL_SERVICE_NAME=core-service
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
@@ -418,7 +425,10 @@ services:
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
       - OTEL_METRICS_EXPORTER=none
+      - KEYCLOAK_ISSUER_URI=${KEYCLOAK_ISSUER_URI:-http://localhost:8082/realms/lauphim-realm}
+      - KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs
       - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs
+      - STREAM_BASE_URL=http://localhost:8080/api/stream
     depends_on:
       discovery-server:
         condition: service_healthy

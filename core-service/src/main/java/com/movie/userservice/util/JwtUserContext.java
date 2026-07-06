@@ -2,13 +2,16 @@ package com.movie.userservice.util;
 
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-import jakarta.servlet.http.HttpServletRequest;
-import java.util.Base64;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import org.json.JSONObject;
 
 public class JwtUserContext {
 
@@ -29,134 +32,79 @@ public class JwtUserContext {
     }
 
     public static UUID getCurrentAccountId() {
-        try {
-            ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
-            if (attributes != null) {
-                HttpServletRequest request = attributes.getRequest();
-                
-                // 1. Try reading headers first
-                String userIdHeader = request.getHeader("X-User-Id");
-                if (userIdHeader != null && !userIdHeader.isEmpty()) {
-                    return UUID.fromString(userIdHeader);
-                }
-
-                // 2. Fallback to parsing JWT
-                String authHeader = request.getHeader("Authorization");
-                if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                    String token = authHeader.substring(7);
-                    String[] chunks = token.split("\\.");
-                    if (chunks.length == 3) {
-                        Base64.Decoder decoder = Base64.getUrlDecoder();
-                        String payload = new String(decoder.decode(chunks[1]));
-                        JSONObject jsonObject = new JSONObject(payload);
-                        String accountId = jsonObject.has("accountId") 
-                                ? jsonObject.getString("accountId") 
-                                : jsonObject.getString("sub");
-                        return UUID.fromString(accountId);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            // Ignored
-        }
-        
-        throw new AppException(ErrorCode.UNAUTHORIZED);
+        return getCurrentUserClaims().getAccountId();
     }
 
     public static UserClaims getCurrentUserClaims() {
-        try {
-            ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
-            if (attributes != null) {
-                HttpServletRequest request = attributes.getRequest();
-                
-                // 1. Try reading headers first
-                String userIdHeader = request.getHeader("X-User-Id");
-                if (userIdHeader != null && !userIdHeader.isEmpty()) {
-                    String email = request.getHeader("X-User-Email");
-                    String name = request.getHeader("X-User-Name");
-                    return new UserClaims(UUID.fromString(userIdHeader), email, name);
-                }
+        Jwt jwt = getAuthenticatedJwt();
+        String accountIdStr = jwt.getSubject();
+        String email = jwt.getClaimAsString("email");
+        String name = jwt.getClaimAsString("name");
+        if (name == null) {
+            name = jwt.getClaimAsString("preferred_username");
+        }
+        return new UserClaims(UUID.fromString(accountIdStr), email, name);
+    }
 
-                // 2. Fallback to parsing JWT
-                String authHeader = request.getHeader("Authorization");
-                if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                    String token = authHeader.substring(7);
-                    String[] chunks = token.split("\\.");
-                    if (chunks.length == 3) {
-                        Base64.Decoder decoder = Base64.getUrlDecoder();
-                        String payload = new String(decoder.decode(chunks[1]));
-                        JSONObject jsonObject = new JSONObject(payload);
-                        String accountIdStr = jsonObject.has("accountId") 
-                                ? jsonObject.getString("accountId") 
-                                : jsonObject.getString("sub");
-                        String email = jsonObject.has("email") ? jsonObject.getString("email") : null;
-                        String name = jsonObject.has("name") ? jsonObject.getString("name") : null;
-                        if (name == null && jsonObject.has("preferred_username")) {
-                            name = jsonObject.getString("preferred_username");
-                        }
-                        return new UserClaims(UUID.fromString(accountIdStr), email, name);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            // Ignored
+    public static void verifyAdminRole() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(role -> "ROLE_ADMIN".equals(role));
+
+        if (!isAdmin) {
+            throw new AppException(ErrorCode.UNAUTHORIZED_ACCESS);
+        }
+    }
+
+    public static void verifySelfOnly(UUID accountId) {
+        if (!getCurrentAccountId().equals(accountId)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED_ACCESS);
+        }
+    }
+
+    public static void verifySelfOrAdmin(UUID accountId) {
+        if (getCurrentAccountId().equals(accountId)) {
+            return;
+        }
+        verifyAdminRole();
+    }
+
+    private static Jwt getAuthenticatedJwt() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+            return jwtAuth.getToken();
         }
         throw new AppException(ErrorCode.UNAUTHORIZED);
     }
 
-    public static void verifyAdminRole() {
-        try {
-            ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
-            if (attributes != null) {
-                HttpServletRequest request = attributes.getRequest();
-                
-                // 1. Try reading headers first
-                String rolesHeader = request.getHeader("X-User-Roles");
-                if (rolesHeader != null && !rolesHeader.isEmpty()) {
-                    String[] roles = rolesHeader.split(",");
-                    for (String role : roles) {
-                        if ("ADMIN".equalsIgnoreCase(role.trim())) {
-                            return;
-                        }
-                    }
-                }
-
-                // 2. Fallback to parsing JWT
-                String authHeader = request.getHeader("Authorization");
-                if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                    String token = authHeader.substring(7);
-                    String[] chunks = token.split("\\.");
-                    if (chunks.length == 3) {
-                        Base64.Decoder decoder = Base64.getUrlDecoder();
-                        String payload = new String(decoder.decode(chunks[1]));
-                        JSONObject jsonObject = new JSONObject(payload);
-                        
-                        if (jsonObject.has("roles")) {
-                            org.json.JSONArray roles = jsonObject.getJSONArray("roles");
-                            for (int i = 0; i < roles.length(); i++) {
-                                if ("ADMIN".equalsIgnoreCase(roles.getString(i))) {
-                                    return;
-                                }
-                            }
-                        }
-                        
-                        if (jsonObject.has("realm_access")) {
-                            JSONObject realmAccess = jsonObject.getJSONObject("realm_access");
-                            if (realmAccess.has("roles")) {
-                                org.json.JSONArray roles = realmAccess.getJSONArray("roles");
-                                for (int i = 0; i < roles.length(); i++) {
-                                    if ("ADMIN".equalsIgnoreCase(roles.getString(i))) {
-                                        return;
-                                    }
-                                }
-                            }
-                        }
+    @SuppressWarnings("unused")
+    private static boolean hasAdminRoleInJwt(Jwt jwt) {
+        Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
+        if (realmAccess != null) {
+            Object roles = realmAccess.get("roles");
+            if (roles instanceof Collection<?> coll) {
+                for (Object role : coll) {
+                    if ("ADMIN".equalsIgnoreCase(role.toString())) {
+                        return true;
                     }
                 }
             }
-        } catch (Exception e) {
-            // Ignored
         }
-        throw new AppException(ErrorCode.UNAUTHORIZED);
+
+        Object flatRoles = jwt.getClaim("roles");
+        if (flatRoles instanceof List<?> list) {
+            for (Object role : list) {
+                if ("ADMIN".equalsIgnoreCase(role.toString())) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

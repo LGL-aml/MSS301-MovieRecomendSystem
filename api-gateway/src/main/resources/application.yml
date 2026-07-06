@@ -9,6 +9,7 @@ spring:
     oauth2:
       resourceserver:
         jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak:8080/realms/lauphim-realm}
           jwk-set-uri: ${SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI:http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs}
 
   cloud:
@@ -21,38 +22,15 @@ spring:
       server:
         webflux:
           routes:
-            # iam-service handles register / login / refresh (must be before keycloak-auth wildcard)
-            - id: iam-service-register
-              uri: lb://iam-service
+            - id: identity-service
+              uri: lb://identity-service
               predicates:
-                - Path=/api/iam/auth/register
-                - Method=POST
+                - Path=/api/identity/**
 
-            - id: iam-service-login
-              uri: lb://iam-service
+            - id: core-service-stream
+              uri: lb://core-service
               predicates:
-                - Path=/api/iam/auth/login
-                - Method=POST
-
-            - id: iam-service-refresh
-              uri: lb://iam-service
-              predicates:
-                - Path=/api/iam/auth/refresh-token
-                - Method=POST
-
-            - id: iam-service-validate
-              uri: lb://iam-service
-              predicates:
-                - Path=/api/iam/auth/validate-token
-                - Method=POST
-
-            # Keycloak OIDC passthrough: /certs, /userinfo, /token, /logout …
-            - id: keycloak-auth
-              uri: http://keycloak:8080
-              predicates:
-                - Path=/api/iam/auth/**
-              filters:
-                - RewritePath=/api/iam/auth/(?<segment>.*), /realms/lauphim-realm/protocol/openid-connect/$\{segment}
+                - Path=/api/stream/**
 
             - id: core-service
               uri: lb://core-service
@@ -86,12 +64,12 @@ spring:
               filters:
                 - RewritePath=/api/recommendations/(?<segment>.*), /recommendations/$\{segment}
 
-            - id: iam-service-docs
-              uri: lb://iam-service
+            - id: identity-service-docs
+              uri: lb://identity-service
               predicates:
-                - Path=/iam-service/v3/api-docs
+                - Path=/identity-service/v3/api-docs
               filters:
-                - RewritePath=/iam-service/v3/api-docs, /v3/api-docs
+                - RewritePath=/identity-service/v3/api-docs, /v3/api-docs
 
             - id: core-service-docs
               uri: lb://core-service
@@ -145,8 +123,8 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     urls:
-      - name: iam-service
-        url: /iam-service/v3/api-docs
+      - name: identity-service
+        url: /identity-service/v3/api-docs
       - name: core-service
         url: /core-service/v3/api-docs
       - name: recommendation-service
