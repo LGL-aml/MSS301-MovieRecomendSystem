@@ -20,6 +20,7 @@ public record CatalogMovieResponse(
         String time,
         List<CatalogMovieTaxonomyResponse> category,
         List<CatalogMovieTaxonomyResponse> country,
-        CatalogMovieTmdbResponse tmdb
+        CatalogMovieTmdbResponse tmdb,
+        List<CatalogServerResponse> episodes
 ) {
 }
