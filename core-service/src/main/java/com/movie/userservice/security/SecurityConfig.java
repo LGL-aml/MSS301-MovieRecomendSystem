@@ -37,7 +37,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/movies/**",
                                 "/api/categories/**",
+                                "/api/subscriptions/plans",
                                 "/api/stream/**").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/subscriptions/payment-callback").permitAll()
                         .requestMatchers(
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",

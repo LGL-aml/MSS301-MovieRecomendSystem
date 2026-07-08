@@ -13,6 +13,7 @@ import com.movie.userservice.entity.Episode;
 import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.MovieCategory;
 import com.movie.userservice.entity.MovieCountry;
+import com.movie.userservice.enums.PremiumType;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.EpisodeRepository;
@@ -20,6 +21,7 @@ import com.movie.userservice.repository.MovieCategoryRepository;
 import com.movie.userservice.repository.MovieCountryRepository;
 import com.movie.userservice.repository.MovieRepository;
 import com.movie.userservice.service.ApiSyncService;
+import com.movie.userservice.service.ContentAccessService;
 import com.movie.userservice.service.MovieCatalogService;
 import com.movie.userservice.service.StreamTokenService;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
@@ -37,8 +42,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
-
 
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
@@ -59,6 +65,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     private final EpisodeRepository episodeRepository;
     private final ApiSyncService apiSyncService;
     private final StreamTokenService streamTokenService;
+    private final ContentAccessService contentAccessService;
 
     @Override
     public CatalogMoviePageResponse getAllMovies(int page, int limit) {
@@ -219,13 +226,26 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 log.error("Failed to auto-sync movie detail for slug: {}", slug, e);
             }
         }
+        // Capture movie in a final variable for use in lambdas (movie may be reassigned above)
+        final Movie finalMovie = movie;
+
+        // Resolve current user for access control
+        UUID currentUserId = getCurrentUserId();
+        PremiumType effectivePremiumType = contentAccessService.getEffectivePremiumType(finalMovie);
+        int freeEpisodeLimit = contentAccessService.getFreeEpisodeLimit(finalMovie);
+        boolean requiresSubscription = effectivePremiumType != PremiumType.FREE;
+        Boolean userHasAccess = currentUserId != null
+                ? contentAccessService.hasActiveSubscription(currentUserId)
+                : null;
+
         String firstEpisodeStreamUrl = null;
         List<CatalogServerResponse> serverResponses = new ArrayList<>();
 
         if (!episodes.isEmpty()) {
             // 1. Populate the first episode's m3u8Url for quick play (backward compatibility)
             Episode firstEpisode = episodes.get(0);
-            if (firstEpisode.getSourceM3u8Link() != null) {
+            boolean firstEpAccessible = contentAccessService.canAccessEpisode(currentUserId, finalMovie, 0);
+            if (firstEpAccessible && firstEpisode.getSourceM3u8Link() != null) {
                 try {
                     firstEpisodeStreamUrl = streamTokenService.generateToken(
                             com.movie.userservice.dto.request.StreamTokenRequest.builder()
@@ -237,7 +257,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 }
             }
 
-            // 2. Populate the full episodes list grouped by server name
+            // 2. Populate the full episodes list grouped by server name, with access control
+            AtomicInteger globalEpisodeIndex = new AtomicInteger(0);
             Map<String, List<Episode>> groupedByServer = episodes.stream()
                     .collect(Collectors.groupingBy(
                             ep -> ep.getSourceServerName() != null && !ep.getSourceServerName().isBlank()
@@ -247,8 +268,11 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
             serverResponses = groupedByServer.entrySet().stream()
                     .map(entry -> {
                         List<CatalogEpisodeResponse> items = entry.getValue().stream().map(ep -> {
+                            int epIndex = globalEpisodeIndex.getAndIncrement();
+                            boolean canAccess = contentAccessService.canAccessEpisode(currentUserId, finalMovie, epIndex);
+
                             String epStreamUrl = null;
-                            if (ep.getSourceM3u8Link() != null) {
+                            if (canAccess && ep.getSourceM3u8Link() != null) {
                                 try {
                                     epStreamUrl = streamTokenService.generateToken(
                                             com.movie.userservice.dto.request.StreamTokenRequest.builder()
@@ -259,13 +283,14 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                                     log.error("Failed to generate secure stream URL for episode {}", ep.getId(), e);
                                 }
                             }
-                            return new CatalogEpisodeResponse(ep.getSourceEpisodeName(), ep.getEpisodeSlug(), epStreamUrl);
+                            return new CatalogEpisodeResponse(ep.getSourceEpisodeName(), ep.getEpisodeSlug(), epStreamUrl, !canAccess);
                         }).toList();
                         return new CatalogServerResponse(entry.getKey(), items);
                     }).toList();
         }
 
-        return toMovieResponse(movie, firstEpisodeStreamUrl, serverResponses);
+        return toMovieResponse(finalMovie, firstEpisodeStreamUrl, serverResponses,
+                effectivePremiumType.name(), freeEpisodeLimit, requiresSubscription, userHasAccess);
     }
 
 
@@ -346,14 +371,15 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     }
 
     private CatalogMovieResponse toMovieResponse(Movie movie) {
-        return toMovieResponse(movie, null, null);
+        PremiumType pt = contentAccessService.getEffectivePremiumType(movie);
+        return toMovieResponse(movie, null, null,
+                pt.name(), contentAccessService.getFreeEpisodeLimit(movie),
+                pt != PremiumType.FREE, null);
     }
 
-    private CatalogMovieResponse toMovieResponse(Movie movie, String m3u8Url) {
-        return toMovieResponse(movie, m3u8Url, null);
-    }
-
-    private CatalogMovieResponse toMovieResponse(Movie movie, String m3u8Url, List<CatalogServerResponse> episodes) {
+    private CatalogMovieResponse toMovieResponse(Movie movie, String m3u8Url, List<CatalogServerResponse> episodes,
+                                                  String premiumType, Integer freeEpisodeLimit,
+                                                  boolean requiresSubscription, Boolean userHasAccess) {
         List<CatalogMovieTaxonomyResponse> categories = movie.getCategories().stream()
                 .map(this::toTaxonomyResponse)
                 .toList();
@@ -385,8 +411,29 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                         movie.getTmdbVoteCount()
                 ),
                 m3u8Url,
-                episodes
+                episodes,
+                premiumType,
+                freeEpisodeLimit,
+                requiresSubscription,
+                userHasAccess
         );
+    }
+
+    /**
+     * Extract current user's account ID from the JWT security context.
+     * Returns null for anonymous/unauthenticated requests.
+     */
+    private UUID getCurrentUserId() {
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof Jwt jwt) {
+                String sub = jwt.getSubject();
+                return sub != null ? UUID.fromString(sub) : null;
+            }
+        } catch (Exception e) {
+            log.debug("Could not extract user ID from security context", e);
+        }
+        return null;
     }
 
     private CatalogMovieTaxonomyResponse toTaxonomyResponse(MovieCategory category) {

@@ -9,8 +9,8 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak:8080/realms/lauphim-realm}
-          jwk-set-uri: ${SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI:http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs}
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8082/realms/lauphim-realm}
+          jwk-set-uri: ${SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI:http://localhost:8082/realms/lauphim-realm/protocol/openid-connect/certs}
 
   cloud:
     vault:
@@ -46,6 +46,11 @@ spring:
               uri: lb://core-service
               predicates:
                 - Path=/api/categories/**
+
+            - id: core-service-subscriptions
+              uri: lb://core-service
+              predicates:
+                - Path=/api/subscriptions/**
 
             - id: core-service-stream
               uri: lb://core-service

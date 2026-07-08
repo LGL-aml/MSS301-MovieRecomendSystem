@@ -1,7 +1,10 @@
 package com.movie.userservice.entity;
 
+import com.movie.userservice.enums.PremiumType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -144,6 +147,23 @@ public class Movie {
 
     @Column(name = "admin_status_override", length = 50)
     private String adminStatusOverride;
+
+    /**
+     * Content access gating level. If null, auto-detected:
+     * single movies → PREMIUM, series → FREEMIUM.
+     * Admin can explicitly override this.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "premium_type", length = 20)
+    private PremiumType premiumType;
+
+    /**
+     * Number of episodes accessible without subscription (for FREEMIUM movies).
+     * Default is 2. Only meaningful when effective premium type is FREEMIUM.
+     */
+    @Column(name = "free_episode_limit", columnDefinition = "integer default 2")
+    @Builder.Default
+    private Integer freeEpisodeLimit = 2;
 
     @Column(name = "source_modified_at")
     private LocalDateTime sourceModifiedAt;
