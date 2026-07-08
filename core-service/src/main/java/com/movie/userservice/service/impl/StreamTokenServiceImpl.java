@@ -9,6 +9,7 @@ import com.movie.userservice.repository.EpisodeRepository;
 import com.movie.userservice.service.StreamTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -24,8 +25,11 @@ public class StreamTokenServiceImpl implements StreamTokenService {
 
     private final EpisodeRepository episodeRepository;
 
-    private static final long OTT_TTL_MS = 60 * 1000; // 1 minute
+    private static final long OTT_TTL_MS = 15 * 60 * 1000; // 15 minutes
     private static final long SESSION_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours
+
+    @Value("${app.stream.base-url:http://localhost:8080/api/stream}")
+    private String streamBaseUrl;
 
     private final Map<String, OttInfo> ottStore = new ConcurrentHashMap<>();
     private final Map<String, SessionInfo> sessionStore = new ConcurrentHashMap<>();
@@ -72,7 +76,7 @@ public class StreamTokenServiceImpl implements StreamTokenService {
 
         log.info("Generated OTT token {} for URL {}", token, m3u8Url);
 
-        String streamUrl = "/api/stream/watch.m3u8?token=" + token;
+        String streamUrl = normalizedStreamBaseUrl() + "/watch.m3u8?token=" + token;
         return new StreamTokenResponse(token, streamUrl);
     }
 
@@ -142,5 +146,12 @@ public class StreamTokenServiceImpl implements StreamTokenService {
             }
             return expired;
         });
+    }
+
+    private String normalizedStreamBaseUrl() {
+        if (streamBaseUrl == null || streamBaseUrl.isBlank()) {
+            return "http://localhost:8080/api/stream";
+        }
+        return streamBaseUrl.endsWith("/") ? streamBaseUrl.substring(0, streamBaseUrl.length() - 1) : streamBaseUrl;
     }
 }
