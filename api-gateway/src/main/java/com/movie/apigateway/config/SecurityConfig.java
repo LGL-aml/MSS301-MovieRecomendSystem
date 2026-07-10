@@ -43,7 +43,9 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 // Public catalog & stream content
                                                 .pathMatchers(HttpMethod.GET, "/api/movies/**", "/api/categories/**",
-                                                                "/api/stream/**")
+                                                                "/api/stream/**", "/api/subscriptions/plans")
+                                                .permitAll()
+                                                .pathMatchers("/api/subscriptions/payment-callback")
                                                 .permitAll()
                                                 .pathMatchers(HttpMethod.GET,
                                                                 "/api/recommendations/trending",

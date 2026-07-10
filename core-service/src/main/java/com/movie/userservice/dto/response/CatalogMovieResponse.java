@@ -22,6 +22,11 @@ public record CatalogMovieResponse(
         List<CatalogMovieTaxonomyResponse> country,
         CatalogMovieTmdbResponse tmdb,
         @JsonProperty("m3u8Url") String m3u8Url,
-        List<CatalogServerResponse> episodes
+        List<CatalogServerResponse> episodes,
+        @JsonProperty("premium_type") String premiumType,
+        @JsonProperty("free_episode_limit") Integer freeEpisodeLimit,
+        @JsonProperty("requires_subscription") boolean requiresSubscription,
+        @JsonProperty("user_has_access") Boolean userHasAccess
 ) {
 }
+

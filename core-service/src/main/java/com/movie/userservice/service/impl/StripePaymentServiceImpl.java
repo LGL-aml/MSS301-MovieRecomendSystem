@@ -1,0 +1,121 @@
+package com.movie.userservice.service.impl;
+
+import com.movie.userservice.dto.response.PaymentInitResponse;
+import com.movie.userservice.entity.PaymentTransaction;
+import com.movie.userservice.service.PaymentService;
+import com.stripe.Stripe;
+import com.stripe.model.checkout.Session;
+import com.stripe.param.checkout.SessionCreateParams;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.util.Map;
+
+@Service
+@Slf4j
+public class StripePaymentServiceImpl implements PaymentService {
+
+    @Value("${app.payment.stripe.secret-key}")
+    private String secretKey;
+
+    @Value("${app.payment.stripe.return-url}")
+    private String returnUrl;
+
+    @Override
+    public PaymentInitResponse createPayment(PaymentTransaction transaction) {
+        log.info("[STRIPE] Creating checkout session for order: {}, amount: {} {}",
+                transaction.getOrderCode(), transaction.getAmount(), transaction.getCurrency());
+
+        // Set Stripe API Key
+        Stripe.apiKey = secretKey;
+
+        try {
+            // Determine price in smallest currency unit (cents/zero-decimal format)
+            BigDecimal rawAmount = transaction.getAmount();
+            long amountInSmallestUnit;
+            if ("VND".equalsIgnoreCase(transaction.getCurrency()) || "JPY".equalsIgnoreCase(transaction.getCurrency())) {
+                amountInSmallestUnit = rawAmount.longValue();
+            } else {
+                amountInSmallestUnit = rawAmount.multiply(new BigDecimal("100")).longValue();
+            }
+
+            // Success and Cancel URLs
+            // Pass orderCode and status, and Stripe checkout session_id placeholder
+            String successUrl = returnUrl + "?orderCode=" + transaction.getOrderCode() 
+                    + "&status=SUCCESS&session_id={CHECKOUT_SESSION_ID}";
+            String cancelUrl = returnUrl + "?orderCode=" + transaction.getOrderCode() 
+                    + "&status=FAILED&session_id={CHECKOUT_SESSION_ID}";
+
+            SessionCreateParams params = SessionCreateParams.builder()
+                    .setMode(SessionCreateParams.Mode.PAYMENT)
+                    .setSuccessUrl(successUrl)
+                    .setCancelUrl(cancelUrl)
+                    .setClientReferenceId(transaction.getOrderCode())
+                    .addLineItem(
+                            SessionCreateParams.LineItem.builder()
+                                    .setQuantity(1L)
+                                    .setPriceData(
+                                            SessionCreateParams.LineItem.PriceData.builder()
+                                                    .setCurrency(transaction.getCurrency().toLowerCase())
+                                                    .setUnitAmount(amountInSmallestUnit)
+                                                    .setProductData(
+                                                            SessionCreateParams.LineItem.PriceData.ProductData.builder()
+                                                                    .setName("Premium Plan: " + transaction.getOrderCode())
+                                                                    .setDescription("Subscription activation payment")
+                                                                    .build()
+                                                    )
+                                                    .build()
+                                    )
+                                    .build()
+                    )
+                    .build();
+
+            Session session = Session.create(params);
+            log.info("[STRIPE] Checkout session created: {}", session.getId());
+
+            return PaymentInitResponse.builder()
+                    .orderCode(transaction.getOrderCode())
+                    .paymentUrl(session.getUrl())
+                    .paymentMethod(getPaymentMethod())
+                    .message("Stripe payment checkout session created successfully")
+                    .build();
+
+        } catch (Exception e) {
+            log.error("[STRIPE] Failed to create checkout session for order: {}", transaction.getOrderCode(), e);
+            throw new RuntimeException("Failed to initiate Stripe payment", e);
+        }
+    }
+
+    @Override
+    public boolean verifyCallback(Map<String, String> params) {
+        log.info("[STRIPE] Verifying callback for parameters: {}", params);
+        
+        String sessionId = params.get("session_id");
+        if (sessionId == null || sessionId.isEmpty()) {
+            log.warn("[STRIPE] Missing session_id parameter for callback verification");
+            return false;
+        }
+
+        // Set Stripe API Key
+        Stripe.apiKey = secretKey;
+
+        try {
+            Session session = Session.retrieve(sessionId);
+            String paymentStatus = session.getPaymentStatus();
+            log.info("[STRIPE] Session {} payment status: {}", sessionId, paymentStatus);
+            
+            // Check if status is paid
+            return "paid".equalsIgnoreCase(paymentStatus);
+        } catch (Exception e) {
+            log.error("[STRIPE] Failed to retrieve/verify session: {}", sessionId, e);
+            return false;
+        }
+    }
+
+    @Override
+    public String getPaymentMethod() {
+        return "STRIPE";
+    }
+}

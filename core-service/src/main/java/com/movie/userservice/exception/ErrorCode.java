@@ -15,7 +15,13 @@ public enum ErrorCode {
     INTERNAL_SERVER_ERROR("Internal server error", HttpStatus.INTERNAL_SERVER_ERROR),
     MOVIE_NOT_FOUND("Movie not found", HttpStatus.NOT_FOUND),
     WATCHLIST_NOT_FOUND("Movie not in watchlist", HttpStatus.NOT_FOUND),
-    WATCHLIST_ALREADY_EXISTS("Movie already in watchlist", HttpStatus.CONFLICT);
+    WATCHLIST_ALREADY_EXISTS("Movie already in watchlist", HttpStatus.CONFLICT),
+    SUBSCRIPTION_REQUIRED("Subscription required to access this content", HttpStatus.FORBIDDEN),
+    SUBSCRIPTION_NOT_FOUND("No active subscription found", HttpStatus.NOT_FOUND),
+    PLAN_NOT_FOUND("Subscription plan not found", HttpStatus.NOT_FOUND),
+    PAYMENT_FAILED("Payment processing failed", HttpStatus.BAD_REQUEST),
+    PAYMENT_ALREADY_PROCESSED("Payment has already been processed", HttpStatus.CONFLICT),
+    SUBSCRIPTION_ALREADY_ACTIVE("You already have an active subscription", HttpStatus.CONFLICT);
 
     private final String message;
     private final HttpStatus status;

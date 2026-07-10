@@ -3,6 +3,13 @@ package com.movie.userservice.controller;
 import com.movie.userservice.dto.request.StreamTokenRequest;
 import com.movie.userservice.dto.response.ApiResponse;
 import com.movie.userservice.dto.response.StreamTokenResponse;
+import com.movie.userservice.entity.Episode;
+import com.movie.userservice.entity.Movie;
+import com.movie.userservice.exception.AppException;
+import com.movie.userservice.exception.ErrorCode;
+import com.movie.userservice.repository.EpisodeRepository;
+import com.movie.userservice.repository.MovieRepository;
+import com.movie.userservice.service.ContentAccessService;
 import com.movie.userservice.service.StreamTokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,6 +21,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -34,6 +44,9 @@ import java.util.UUID;
 public class MovieProxyController {
 
     private final StreamTokenService streamTokenService;
+    private final ContentAccessService contentAccessService;
+    private final EpisodeRepository episodeRepository;
+    private final MovieRepository movieRepository;
 
     @Value("${app.stream.cookie-secure:true}")
     private boolean cookieSecure;
@@ -49,6 +62,7 @@ public class MovieProxyController {
     @Operation(summary = "Generate stream OTT token")
     public ResponseEntity<ApiResponse<StreamTokenResponse>> generateTokenPost(
             @RequestBody StreamTokenRequest tokenRequest) {
+        verifyEpisodeAccess(tokenRequest.getEpisodeId());
         return ResponseEntity.ok(ApiResponse.success(
                 streamTokenService.generateToken(tokenRequest),
                 "Success"));
@@ -59,6 +73,7 @@ public class MovieProxyController {
     public ResponseEntity<ApiResponse<StreamTokenResponse>> generateTokenGet(
             @RequestParam(required = false) String m3u8Url,
             @RequestParam(required = false) String episodeId) {
+        verifyEpisodeAccess(episodeId);
         StreamTokenRequest tokenRequest = StreamTokenRequest.builder()
                 .m3u8Url(m3u8Url)
                 .episodeId(episodeId)
@@ -259,5 +274,61 @@ public class MovieProxyController {
             return url.substring(0, lastSlash + 1);
         }
         return url;
+    }
+
+    /**
+     * Verify that the current user has access to stream the given episode.
+     * Throws SUBSCRIPTION_REQUIRED if the episode is locked behind a subscription.
+     */
+    private void verifyEpisodeAccess(String episodeId) {
+        if (episodeId == null || episodeId.isBlank()) {
+            return; // No episode ID = m3u8Url direct mode, let existing logic handle it
+        }
+
+        try {
+            UUID epId = UUID.fromString(episodeId);
+            Episode episode = episodeRepository.findById(epId).orElse(null);
+            if (episode == null) {
+                return; // Episode not found, let downstream handle the error
+            }
+
+            Movie movie = movieRepository.findById(episode.getMovieId()).orElse(null);
+            if (movie == null) {
+                return;
+            }
+
+            // Determine episode index based on sort order
+            List<Episode> allEpisodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
+            int episodeIndex = 0;
+            for (int i = 0; i < allEpisodes.size(); i++) {
+                if (allEpisodes.get(i).getId().equals(epId)) {
+                    episodeIndex = i;
+                    break;
+                }
+            }
+
+            UUID userId = getCurrentUserId();
+            if (!contentAccessService.canAccessEpisode(userId, movie, episodeIndex)) {
+                throw new AppException(ErrorCode.SUBSCRIPTION_REQUIRED);
+            }
+        } catch (AppException ae) {
+            throw ae;
+        } catch (Exception e) {
+            log.warn("Failed to verify episode access for episodeId={}: {}", episodeId, e.getMessage());
+            // Don't block streaming on verification errors
+        }
+    }
+
+    private UUID getCurrentUserId() {
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof Jwt jwt) {
+                String sub = jwt.getSubject();
+                return sub != null ? UUID.fromString(sub) : null;
+            }
+        } catch (Exception e) {
+            log.debug("Could not extract user ID from security context", e);
+        }
+        return null;
     }
 }
