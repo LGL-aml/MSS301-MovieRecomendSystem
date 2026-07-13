@@ -22,7 +22,7 @@ Microservices movie platform with Keycloak OIDC, Spring Boot backend, and FastAP
 
 ### Infrastructure
 
-- PostgreSQL, Redis, Kafka (KRaft), Grafana LGTM stack
+- PostgreSQL, Redis, Kafka (KRaft), Grafana + Prometheus + Loki
 
 ---
 
