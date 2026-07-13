@@ -52,6 +52,3 @@ scrape_configs:
   - job_name: 'kafka'
     static_configs:
       - targets: ['kafka-exporter:9308']
-
-remote_write:
-  - url: http://mimir:9000/api/v1/push
