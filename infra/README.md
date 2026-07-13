@@ -34,6 +34,7 @@ docker-compose -f docker-compose.infra.yml up -d
 | Kafka (KRaft) | 9092 | Message broker |
 | Kafka UI | 8090 | Web dashboard xem messages |
 | Prometheus | 9090 | Metrics collection |
+| Loki | 3100 | Log storage |
 | Grafana | 3000 | Dashboard |
 | discovery-server | 8761 | Eureka |
 | api-gateway | 8080 | Entry point |

@@ -171,44 +171,30 @@ services:
       - app-network
 
   # ==========================================
-  # MONITORING & OBSERVABILITY (LGTM Stack)
+  # MONITORING & OBSERVABILITY (Prometheus + Loki + Grafana)
   # ==========================================
-  mimir:
-    image: grafana/mimir:2.12.0
-    container_name: mimir
-    restart: unless-stopped
-    user: "0"
-    command: ["-config.file=/etc/mimir/mimir.yaml"]
-    volumes:
-      - ./infra/mimir/mimir.yaml:/etc/mimir/mimir.yaml:ro
-      - mimir_data:/data
-    ports:
-      - "${PROMETHEUS_PORT:-9090}:9000"
-    networks:
-      - app-network
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9000/ready"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-
-  prometheus-agent:
+  prometheus:
     image: prom/prometheus:v2.55.1
-    container_name: prometheus-agent
+    container_name: prometheus
     restart: unless-stopped
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--enable-feature=agent'
+      - '--storage.tsdb.path=/prometheus'
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
     # Scrape apps chạy trên máy host (IDE)
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    depends_on:
-      mimir:
-        condition: service_healthy
     networks:
       - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
   loki:
     image: grafana/loki:3.0.0
@@ -225,27 +211,6 @@ services:
       - app-network
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3100/ready"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-
-  tempo:
-    image: grafana/tempo:2.4.0
-    container_name: tempo
-    restart: unless-stopped
-    user: "0"
-    command: ["-config.file=/etc/tempo/tempo-config.yaml"]
-    volumes:
-      - ./infra/tempo/tempo-config.yaml:/etc/tempo/tempo-config.yaml:ro
-      - tempo_data:/var/tempo
-    ports:
-      - "3200:3200"
-      - "4317:4317"
-      - "4318:4318"
-    networks:
-      - app-network
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3200/ready"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -277,11 +242,9 @@ services:
       - grafana_data:/var/lib/grafana
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
     depends_on:
-      mimir:
+      prometheus:
         condition: service_healthy
       loki:
-        condition: service_healthy
-      tempo:
         condition: service_healthy
     networks:
       - app-network
@@ -293,9 +256,8 @@ volumes:
   postgres_data:
   redis_data:
   kafka_data:
-  mimir_data:
+  prometheus_data:
   loki_data:
-  tempo_data:
   grafana_data:
 
 # ==========================================
