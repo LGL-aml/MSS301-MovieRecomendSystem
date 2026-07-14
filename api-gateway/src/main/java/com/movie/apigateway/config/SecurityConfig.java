@@ -48,6 +48,8 @@ public class SecurityConfig {
                                                                 "/api/stream/watch.m3u8", "/api/stream/**",
                                                                 "/api/subscriptions/plans")
                                                 .permitAll()
+                                                .pathMatchers(HttpMethod.GET, "/api/interactions/movies/*/comments")
+                                                .permitAll()
                                                 .pathMatchers("/api/subscriptions/payment-callback")
                                                 .permitAll()
                                                 .pathMatchers(HttpMethod.GET,

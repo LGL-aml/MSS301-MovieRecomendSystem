@@ -41,7 +41,8 @@ public class SecurityConfig {
                                 "/api/categories/**",
                                 "/api/subscriptions/plans",
                                 "/api/stream/watch.m3u8",
-                                "/api/stream/**").permitAll()
+                                "/api/stream/**",
+                                "/api/interactions/movies/*/comments").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/subscriptions/payment-callback").permitAll()
                         .requestMatchers(
