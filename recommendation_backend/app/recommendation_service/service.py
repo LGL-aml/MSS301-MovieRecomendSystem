@@ -144,10 +144,15 @@ def home_recommendations(
 def trending_recommendations(
     db: Session,
     limit: int = 20,
+    window_days: int = 7,
     request_id: str | None = None,
 ) -> RecommendationResponse:
     trace = create_trace(request_id=request_id, route_type="trending")
-    items = _items_from_movies(trending_candidates(db, limit=limit), "trending", "event_stats")
+    items = _items_from_movies(
+        trending_candidates(db, limit=limit, window_days=window_days),
+        "trending",
+        "event_stats",
+    )
     trace.candidate_sources.append("event_stats")
     trace.num_candidates_before_filter = len(items)
     filtered = _filter_or_safe_fallback(items, set(), limit, trace)

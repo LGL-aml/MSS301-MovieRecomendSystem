@@ -6,9 +6,16 @@ from app.shared.movie_client import PhimApiClient
 from app.shared.schemas import MovieMetadata
 
 
-def trending_candidates(db: Session, limit: int = 20) -> list[MovieMetadata]:
+def trending_candidates(
+    db: Session, limit: int = 20, window_days: int = 7
+) -> list[MovieMetadata]:
     client = PhimApiClient()
-    event_ranked_ids = [movie_id for movie_id, _ in top_movies_by_weight(db, limit=limit)]
+    event_ranked_ids = [
+        movie_id
+        for movie_id, _ in top_movies_by_weight(
+            db, limit=limit, window_days=window_days
+        )
+    ]
     movies: list[MovieMetadata] = []
     for movie_id in event_ranked_ids:
         movie = client.movie_detail(movie_id)

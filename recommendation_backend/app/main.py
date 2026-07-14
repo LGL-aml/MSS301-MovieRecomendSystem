@@ -24,6 +24,7 @@ from app.recommendation_service.router import router as recommendation_router
 def configure_otel(app: FastAPI) -> None:
     try:
         import os
+
         from opentelemetry import trace
         from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
