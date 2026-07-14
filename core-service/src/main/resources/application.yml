@@ -52,22 +52,25 @@ eureka:
 app:
   kafka:
     enabled: true
+  recommendation:
+    base-url: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
+    api-token: ${RECOMMENDER_API_TOKEN:}
   subscription:
     free-episode-limit: 2
     expiry-check-cron: "0 0 2 * * *"  
   payment:
     vnpay:
-      tmn-code: "RRK9ZXLQ"
-      hash-secret: "ZGV1QIQOH8AM7PU8FJ6O121Y6XX4JQOK"
-      url: "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
-      return-url: "http://localhost:8080/api/subscriptions/payment-callback"
+      tmn-code: ${VNPAY_TMN_CODE:}
+      hash-secret: ${VNPAY_HASH_SECRET:}
+      url: ${VNPAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      return-url: ${VNPAY_RETURN_URL:http://localhost:8080/api/subscriptions/payment-callback}
     stripe:
-      secret-key: ${STRIPE_SECRET_KEY:sk_test_51Tqt8NHTDJzO1P3AJyWwOKkozM5q3K7KMViReaqewfKUMmDkuhqBenvUJH3hMX8zTaoQANC9V12UzdZjTei4nrnK00rKuJeAoi}
-      publishable-key: ${STRIPE_PUBLISHABLE_KEY:pk_test_51Tqt8NHTDJzO1P3A1oA7R754QLj8t7Tn6YslueFPBUZSLYvla9dqMWk91dlMdI7ON30SMP2dGNRX3sroHzQesTVb00ccANoIlB}
-      return-url: "http://localhost:8080/api/subscriptions/payment-callback"
+      secret-key: ${STRIPE_SECRET_KEY:}
+      publishable-key: ${STRIPE_PUBLISHABLE_KEY:}
+      return-url: ${STRIPE_RETURN_URL:http://localhost:8080/api/subscriptions/payment-callback}
   stream:
     base-url: ${STREAM_BASE_URL:http://localhost:8080/api/stream}
-    allowed-origins: ${STREAM_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:8080,http://localhost:8081,http://localhost:63342}
+    allowed-origins: ${STREAM_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081,http://localhost:63342}
 
 jwt:
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}

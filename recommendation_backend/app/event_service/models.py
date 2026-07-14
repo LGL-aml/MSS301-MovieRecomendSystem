@@ -20,7 +20,7 @@ class RecommendationEvent(Base):
     progress: Mapped[float | None] = mapped_column(Float, nullable=True)
     watch_duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     session_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
-

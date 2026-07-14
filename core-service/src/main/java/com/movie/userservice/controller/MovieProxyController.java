@@ -51,7 +51,7 @@ public class MovieProxyController {
     @Value("${app.stream.cookie-secure:true}")
     private boolean cookieSecure;
 
-    @Value("${app.stream.allowed-origins:http://localhost:3000,http://localhost:8080,http://localhost:8081}")
+    @Value("${app.stream.allowed-origins:http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081}")
     private List<String> allowedOrigins;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -71,11 +71,9 @@ public class MovieProxyController {
     @GetMapping("/token")
     @Operation(summary = "Generate stream OTT token")
     public ResponseEntity<ApiResponse<StreamTokenResponse>> generateTokenGet(
-            @RequestParam(required = false) String m3u8Url,
             @RequestParam(required = false) String episodeId) {
         verifyEpisodeAccess(episodeId);
         StreamTokenRequest tokenRequest = StreamTokenRequest.builder()
-                .m3u8Url(m3u8Url)
                 .episodeId(episodeId)
                 .build();
         return ResponseEntity.ok(ApiResponse.success(
@@ -238,34 +236,29 @@ public class MovieProxyController {
         log.debug("Verifying headers - Referer: {}, Origin: {}", referer, origin);
 
         if (referer != null && !referer.isEmpty()) {
-            boolean match = false;
-            for (String allowed : allowedOrigins) {
-                if (referer.startsWith(allowed)) {
-                    match = true;
-                    break;
-                }
-            }
-            if (!match) {
+            if (allowedOrigins.stream().noneMatch(allowed -> isAllowedReferer(referer, allowed))) {
                 log.warn("Access denied: Referer '{}' is not in allowed origins", referer);
                 return false;
             }
         }
 
         if (origin != null && !origin.isEmpty()) {
-            boolean match = false;
-            for (String allowed : allowedOrigins) {
-                if (origin.startsWith(allowed)) {
-                    match = true;
-                    break;
-                }
-            }
-            if (!match) {
+            if (allowedOrigins.stream().noneMatch(allowed -> normalizeOrigin(origin).equals(normalizeOrigin(allowed)))) {
                 log.warn("Access denied: Origin '{}' is not in allowed origins", origin);
                 return false;
             }
         }
 
         return true;
+    }
+
+    private boolean isAllowedReferer(String referer, String allowedOrigin) {
+        String normalizedAllowed = normalizeOrigin(allowedOrigin);
+        return referer.equals(normalizedAllowed) || referer.startsWith(normalizedAllowed + "/");
+    }
+
+    private String normalizeOrigin(String value) {
+        return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
     }
 
     private String extractBaseUrl(String url) {
@@ -282,20 +275,16 @@ public class MovieProxyController {
      */
     private void verifyEpisodeAccess(String episodeId) {
         if (episodeId == null || episodeId.isBlank()) {
-            return; // No episode ID = m3u8Url direct mode, let existing logic handle it
+            throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
         }
 
         try {
             UUID epId = UUID.fromString(episodeId);
-            Episode episode = episodeRepository.findById(epId).orElse(null);
-            if (episode == null) {
-                return; // Episode not found, let downstream handle the error
-            }
+            Episode episode = episodeRepository.findById(epId)
+                    .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
 
-            Movie movie = movieRepository.findById(episode.getMovieId()).orElse(null);
-            if (movie == null) {
-                return;
-            }
+            Movie movie = movieRepository.findById(episode.getMovieId())
+                    .orElseThrow(() -> new AppException(ErrorCode.MOVIE_NOT_FOUND));
 
             // Determine episode index based on sort order
             List<Episode> allEpisodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
@@ -313,9 +302,11 @@ public class MovieProxyController {
             }
         } catch (AppException ae) {
             throw ae;
-        } catch (Exception e) {
-            log.warn("Failed to verify episode access for episodeId={}: {}", episodeId, e.getMessage());
-            // Don't block streaming on verification errors
+        } catch (IllegalArgumentException e) {
+            throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
+        } catch (RuntimeException e) {
+            log.error("Failed to verify episode access for episodeId={}", episodeId, e);
+            throw new AppException(ErrorCode.UNAUTHORIZED_ACCESS);
         }
     }
 

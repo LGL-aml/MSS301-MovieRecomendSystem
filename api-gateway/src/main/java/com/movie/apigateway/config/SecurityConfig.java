@@ -41,9 +41,14 @@ public class SecurityConfig {
                                                 .pathMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
                                                                 "/webjars/**", "/*/v3/api-docs")
                                                 .permitAll()
+                                                .pathMatchers(HttpMethod.GET, "/api/stream/token").authenticated()
+                                                .pathMatchers(HttpMethod.POST, "/api/stream/token").authenticated()
                                                 // Public catalog & stream content
                                                 .pathMatchers(HttpMethod.GET, "/api/movies/**", "/api/categories/**",
-                                                                "/api/stream/**", "/api/subscriptions/plans")
+                                                                "/api/stream/watch.m3u8", "/api/stream/**",
+                                                                "/api/subscriptions/plans")
+                                                .permitAll()
+                                                .pathMatchers(HttpMethod.GET, "/api/interactions/movies/*/comments")
                                                 .permitAll()
                                                 .pathMatchers("/api/subscriptions/payment-callback")
                                                 .permitAll()

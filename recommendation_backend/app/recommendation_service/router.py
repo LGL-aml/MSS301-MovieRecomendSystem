@@ -34,9 +34,12 @@ def get_home_recommendations(
 def get_trending_recommendations(
     request: Request,
     limit: int = Query(default=20, ge=1, le=100),
+    window_days: int = Query(default=7, ge=1, le=30),
     db: Session = Depends(get_db),
 ) -> RecommendationResponse:
-    return trending_recommendations(db, limit, request_id=request.state.request_id)
+    return trending_recommendations(
+        db, limit, window_days=window_days, request_id=request.state.request_id
+    )
 
 
 @router.get("/recommendations/similar", response_model=RecommendationResponse)

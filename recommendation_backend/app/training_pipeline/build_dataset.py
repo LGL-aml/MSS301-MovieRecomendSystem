@@ -23,10 +23,18 @@ def build_dataset() -> Path:
                 RecommendationEvent.movie_id,
                 RecommendationEvent.event_weight,
                 RecommendationEvent.timestamp,
-            ).where(RecommendationEvent.event_weight != 0)
+                RecommendationEvent.event_type,
+                RecommendationEvent.rating,
+            ).where(
+                (RecommendationEvent.event_weight != 0)
+                | (RecommendationEvent.event_type == "rating_removed")
+            )
         ).all()
 
-    raw = pd.DataFrame(rows, columns=["user_id", "movie_id", "event_weight", "timestamp"])
+    raw = pd.DataFrame(
+        rows,
+        columns=["user_id", "movie_id", "event_weight", "timestamp", "event_type", "rating"],
+    )
     if raw.empty:
         clean = pd.DataFrame(
             columns=["user_id", "movie_id", "score", "last_timestamp"]
@@ -34,6 +42,14 @@ def build_dataset() -> Path:
         user_mapping: dict[str, int] = {}
         movie_mapping: dict[str, int] = {}
     else:
+        rating_rows = (
+            raw[raw["event_type"].isin(["rating", "rating_removed"])]
+            .sort_values("timestamp")
+            .drop_duplicates(["user_id", "movie_id"], keep="last")
+        )
+        rating_rows = rating_rows[rating_rows["event_type"] == "rating"]
+        other_rows = raw[~raw["event_type"].isin(["rating", "rating_removed"])]
+        raw = pd.concat([other_rows, rating_rows], ignore_index=True)
         clean = (
             raw.groupby(["user_id", "movie_id"])
             .agg(score=("event_weight", "sum"), last_timestamp=("timestamp", "max"))

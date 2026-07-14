@@ -21,7 +21,8 @@ public enum ErrorCode {
     PLAN_NOT_FOUND("Subscription plan not found", HttpStatus.NOT_FOUND),
     PAYMENT_FAILED("Payment processing failed", HttpStatus.BAD_REQUEST),
     PAYMENT_ALREADY_PROCESSED("Payment has already been processed", HttpStatus.CONFLICT),
-    SUBSCRIPTION_ALREADY_ACTIVE("You already have an active subscription", HttpStatus.CONFLICT);
+    SUBSCRIPTION_ALREADY_ACTIVE("You already have an active subscription", HttpStatus.CONFLICT),
+    COMMENT_NOT_FOUND("Comment not found", HttpStatus.NOT_FOUND);
 
     private final String message;
     private final HttpStatus status;

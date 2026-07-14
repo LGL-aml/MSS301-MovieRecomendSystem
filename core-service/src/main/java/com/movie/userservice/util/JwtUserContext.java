@@ -35,6 +35,14 @@ public class JwtUserContext {
         return getCurrentUserClaims().getAccountId();
     }
 
+    public static UUID getCurrentAccountIdOrNull() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+            return UUID.fromString(jwtAuth.getToken().getSubject());
+        }
+        return null;
+    }
+
     public static UserClaims getCurrentUserClaims() {
         Jwt jwt = getAuthenticatedJwt();
         String accountIdStr = jwt.getSubject();

@@ -8,7 +8,7 @@ Tài liệu này sẽ hướng dẫn bạn cách setup và tập trung vào nh�
 
 ## 1. Phân biệt vai trò
 * **Prometheus (`http://localhost:9090`):** Đóng vai trò là "Người thu thập" (Scraper) và "Cơ sở dữ liệu" (Time-series DB). Prometheus tự động đi đến các service mỗi 15 giây để gom dữ liệu mang về cất trữ. Giao diện của Prometheus chủ yếu dùng để **Query/Debug nhanh** khi cần (bằng ngôn ngữ PromQL).
-* **Grafana (`http://localhost:3000`):** Đóng vai trò là "Hoạ sĩ" (Visualizer). Grafana không tự lưu dữ liệu mà nó sẽ hỏi Prometheus lấy dữ liệu ra để vẽ thành các Dashboard trực quan, dễ nhìn, dùng cho việc **Giám sát hằng ngày**.
+* **Grafana (`http://localhost:3002`):** Đóng vai trò là "Hoạ sĩ" (Visualizer). Grafana không tự lưu dữ liệu mà nó sẽ hỏi Prometheus lấy dữ liệu ra để vẽ thành các Dashboard trực quan, dễ nhìn, dùng cho việc **Giám sát hằng ngày**.
 
 ---
 
@@ -17,7 +17,7 @@ Tài liệu này sẽ hướng dẫn bạn cách setup và tập trung vào nh�
 Thay vì tự vẽ biểu đồ, cộng đồng đã làm sẵn những Dashboard chuẩn công nghiệp. Bạn chỉ cần Import theo mã ID.
 
 **Cách import Dashboard vào Grafana:**
-1. Truy cập `http://localhost:3000` (User: `admin` / Pass: `admin`)
+1. Truy cập `http://localhost:3002` (User: `admin` / Pass: `admin`)
 2. Ở menu bên trái, click vào **Dashboards** > Nhấn nút **New** > Chọn **Import**.
 3. Nhập một trong các mã ID dưới đây vào ô "Import via grafana.com" và bấm **Load**.
 4. Ở mục Prometheus (hoặc Data Source), chọn `Prometheus` từ menu thả xuống và bấm **Import**.

@@ -74,7 +74,7 @@ def test_livez_ok() -> None:
 def test_trending_trace_created(monkeypatch) -> None:
     monkeypatch.setattr(
         "app.recommendation_service.service.trending_candidates",
-        lambda db, limit: [MovieMetadata(movie_id="m1", slug="m1", title="M1")],
+        lambda db, limit, **kwargs: [MovieMetadata(movie_id="m1", slug="m1", title="M1")],
     )
 
     response = trending_recommendations(db=None, limit=5, request_id="req-trending")
