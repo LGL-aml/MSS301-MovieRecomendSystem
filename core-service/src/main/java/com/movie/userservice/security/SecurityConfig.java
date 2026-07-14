@@ -34,10 +34,13 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/stream/token").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/stream/token").authenticated()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/movies/**",
                                 "/api/categories/**",
                                 "/api/subscriptions/plans",
+                                "/api/stream/watch.m3u8",
                                 "/api/stream/**").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/subscriptions/payment-callback").permitAll()
