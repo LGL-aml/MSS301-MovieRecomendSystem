@@ -3,8 +3,10 @@ package com.movie.userservice.dto.response;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
+import java.util.UUID;
 
 public record CatalogMovieResponse(
+        UUID id,
         String slug,
         String name,
         @JsonProperty("origin_name") String originName,
@@ -29,4 +31,3 @@ public record CatalogMovieResponse(
         @JsonProperty("user_has_access") Boolean userHasAccess
 ) {
 }
-

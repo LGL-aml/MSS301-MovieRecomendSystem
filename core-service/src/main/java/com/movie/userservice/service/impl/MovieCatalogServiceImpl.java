@@ -37,13 +37,14 @@ import org.springframework.stereotype.Service;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.criteria.Join;
@@ -258,17 +259,22 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
             }
 
             // 2. Populate the full episodes list grouped by server name, with access control
-            AtomicInteger globalEpisodeIndex = new AtomicInteger(0);
+            Map<UUID, Integer> episodeIndexes = new HashMap<>();
+            for (int index = 0; index < episodes.size(); index++) {
+                episodeIndexes.put(episodes.get(index).getId(), index);
+            }
             Map<String, List<Episode>> groupedByServer = episodes.stream()
                     .collect(Collectors.groupingBy(
                             ep -> ep.getSourceServerName() != null && !ep.getSourceServerName().isBlank()
-                                    ? ep.getSourceServerName() : "Server 1"
+                                    ? ep.getSourceServerName() : "Server 1",
+                            LinkedHashMap::new,
+                            Collectors.toList()
                     ));
 
             serverResponses = groupedByServer.entrySet().stream()
                     .map(entry -> {
                         List<CatalogEpisodeResponse> items = entry.getValue().stream().map(ep -> {
-                            int epIndex = globalEpisodeIndex.getAndIncrement();
+                            int epIndex = episodeIndexes.get(ep.getId());
                             boolean canAccess = contentAccessService.canAccessEpisode(currentUserId, finalMovie, epIndex);
 
                             String epStreamUrl = null;
@@ -283,7 +289,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                                     log.error("Failed to generate secure stream URL for episode {}", ep.getId(), e);
                                 }
                             }
-                            return new CatalogEpisodeResponse(ep.getSourceEpisodeName(), ep.getEpisodeSlug(), epStreamUrl, !canAccess);
+                            return new CatalogEpisodeResponse(ep.getId(), ep.getSourceEpisodeName(), ep.getEpisodeSlug(), epStreamUrl, !canAccess);
                         }).toList();
                         return new CatalogServerResponse(entry.getKey(), items);
                     }).toList();
@@ -388,6 +394,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 .toList();
 
         return new CatalogMovieResponse(
+                movie.getId(),
                 movie.getSlug(),
                 movie.getDisplayTitle(),
                 movie.getOriginName(),
