@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
@@ -52,18 +54,48 @@ def count_positive_events(db: Session, user_id: str) -> int:
     return int(db.scalar(stmt) or 0)
 
 
-def top_movies_by_weight(db: Session, limit: int = 20) -> list[tuple[str, float]]:
-    stmt = (
-        select(
-            RecommendationEvent.movie_id,
-            func.sum(RecommendationEvent.event_weight).label("score"),
-        )
-        .group_by(RecommendationEvent.movie_id)
-        .having(func.sum(RecommendationEvent.event_weight) > 0)
-        .order_by(func.sum(RecommendationEvent.event_weight).desc())
-        .limit(limit)
+def top_movies_by_weight(
+    db: Session,
+    limit: int = 20,
+    window_days: int = 7,
+    half_life_days: float = 3.0,
+) -> list[tuple[str, float]]:
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(days=window_days)
+    rows = list(
+        db.execute(
+            select(RecommendationEvent).where(RecommendationEvent.timestamp >= cutoff)
+        ).scalars()
     )
-    return [(movie_id, float(score)) for movie_id, score in db.execute(stmt)]
+
+    latest_ratings: dict[tuple[str, str], RecommendationEvent] = {}
+    events: list[RecommendationEvent] = []
+    for event in rows:
+        if event.event_type in {"rating", "rating_removed"}:
+            key = (event.user_id, event.movie_id)
+            previous = latest_ratings.get(key)
+            if previous is None or event.timestamp > previous.timestamp:
+                latest_ratings[key] = event
+        else:
+            events.append(event)
+    events.extend(
+        event for event in latest_ratings.values() if event.event_type == "rating"
+    )
+
+    scores: dict[str, float] = {}
+    for event in events:
+        timestamp = event.timestamp
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        age_days = max(0.0, (now - timestamp).total_seconds() / 86_400)
+        decay = 0.5 ** (age_days / half_life_days)
+        scores[event.movie_id] = scores.get(event.movie_id, 0.0) + event.event_weight * decay
+
+    return [
+        (movie_id, score)
+        for movie_id, score in sorted(scores.items(), key=lambda item: item[1], reverse=True)
+        if score > 0
+    ][:limit]
 
 
 def movie_stats(db: Session, movie_id: str) -> MovieStats:
