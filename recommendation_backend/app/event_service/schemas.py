@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class EventType(StrEnum):
@@ -11,8 +12,11 @@ class EventType(StrEnum):
     WATCH_PROGRESS = "watch_progress"
     WATCH_COMPLETE = "watch_complete"
     FAVORITE = "favorite"
+    UNFAVORITE = "unfavorite"
     LIKE = "like"
     DISLIKE = "dislike"
+    RATING = "rating"
+    RATING_REMOVED = "rating_removed"
     SEARCH_CLICK = "search_click"
 
 
@@ -24,6 +28,13 @@ class EventCreate(BaseModel):
     progress: float | None = Field(default=None, ge=0, le=1)
     watch_duration_seconds: int | None = Field(default=None, ge=0)
     session_id: str | None = Field(default=None, max_length=255)
+    rating: int | None = Field(default=None, ge=1, le=5)
+
+    @model_validator(mode="after")
+    def validate_rating_event(self) -> Self:
+        if self.event_type == EventType.RATING and self.rating is None:
+            raise ValueError("rating is required for rating events")
+        return self
 
     @field_validator("timestamp")
     @classmethod
@@ -45,6 +56,7 @@ class EventRead(BaseModel):
     progress: float | None
     watch_duration_seconds: int | None
     session_id: str | None
+    rating: int | None
     created_at: datetime
 
     model_config = {"from_attributes": True}

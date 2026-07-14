@@ -10,13 +10,20 @@ BASE_WEIGHTS: dict[EventType, float] = {
     EventType.WATCH_COMPLETE: 5.0,
     EventType.LIKE: 4.0,
     EventType.FAVORITE: 6.0,
+    EventType.UNFAVORITE: -6.0,
     EventType.DISLIKE: -3.0,
+    EventType.RATING: 0.0,
+    EventType.RATING_REMOVED: 0.0,
 }
 
 
 def calculate_event_weight(event: EventCreate) -> float:
     if event.event_type == EventType.WATCH_PROGRESS:
         return 3.0 if event.progress is not None and event.progress >= 0.5 else 1.0
+    if event.event_type == EventType.RATING:
+        if event.rating is None:
+            raise ValueError("rating is required for rating events")
+        return {1: -4.0, 2: -2.0, 3: 1.0, 4: 4.0, 5: 6.0}[event.rating]
     return BASE_WEIGHTS[event.event_type]
 
 

@@ -1,5 +1,8 @@
 from datetime import UTC, datetime
 
+import pytest
+from pydantic import ValidationError
+
 from app.event_service.schemas import EventCreate, EventType
 from app.event_service.service import calculate_event_weight
 
@@ -34,3 +37,21 @@ def test_dislike_is_negative_signal() -> None:
 
     assert calculate_event_weight(event) == -3.0
 
+
+def test_rating_weight_uses_latest_score_semantics() -> None:
+    low = EventCreate(user_id="u1", movie_id="m1", event_type=EventType.RATING, rating=1)
+    high = EventCreate(user_id="u1", movie_id="m1", event_type=EventType.RATING, rating=5)
+
+    assert calculate_event_weight(low) == -4.0
+    assert calculate_event_weight(high) == 6.0
+
+
+def test_rating_event_requires_score() -> None:
+    with pytest.raises(ValidationError):
+        EventCreate(user_id="u1", movie_id="m1", event_type=EventType.RATING)
+
+
+def test_unfavorite_reverses_favorite_signal() -> None:
+    event = EventCreate(user_id="u1", movie_id="m1", event_type=EventType.UNFAVORITE)
+
+    assert calculate_event_weight(event) == -6.0

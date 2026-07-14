@@ -17,6 +17,7 @@ def create_event(db: Session, payload: EventCreate) -> RecommendationEvent:
         progress=payload.progress,
         watch_duration_seconds=payload.watch_duration_seconds,
         session_id=payload.session_id,
+        rating=payload.rating,
     )
     db.add(event)
     db.commit()
