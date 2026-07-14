@@ -42,22 +42,24 @@ public class StreamTokenServiceImpl implements StreamTokenService {
 
     @Override
     public StreamTokenResponse generateToken(StreamTokenRequest request) {
-        String m3u8Url = request.getM3u8Url();
+        String m3u8Url = null;
 
-        // If episodeId is provided, look up the episode in DB
-        if (request.getEpisodeId() != null && !request.getEpisodeId().isBlank()) {
-            try {
-                UUID episodeUuid = UUID.fromString(request.getEpisodeId());
-                Optional<Episode> episodeOpt = episodeRepository.findById(episodeUuid);
-                if (episodeOpt.isPresent() && episodeOpt.get().getSourceM3u8Link() != null) {
-                    m3u8Url = episodeOpt.get().getSourceM3u8Link();
-                } else {
-                    throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
-                }
-            } catch (IllegalArgumentException e) {
-                log.error("Invalid episode UUID: {}", request.getEpisodeId());
+        if (request.getEpisodeId() == null || request.getEpisodeId().isBlank()) {
+            throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+
+        try {
+            UUID episodeUuid = UUID.fromString(request.getEpisodeId());
+            Optional<Episode> episodeOpt = episodeRepository.findById(episodeUuid);
+            if (episodeOpt.isPresent() && episodeOpt.get().isActive()
+                    && episodeOpt.get().getSourceM3u8Link() != null) {
+                m3u8Url = episodeOpt.get().getSourceM3u8Link();
+            } else {
                 throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
             }
+        } catch (IllegalArgumentException e) {
+            log.error("Invalid episode UUID: {}", request.getEpisodeId());
+            throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
         }
 
         if (m3u8Url == null || m3u8Url.isBlank()) {
