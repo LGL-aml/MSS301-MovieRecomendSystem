@@ -149,7 +149,10 @@ def test_alert_rules_file_exists() -> None:
 
 
 def test_prometheus_config_valid_yaml() -> None:
-    path = Path(__file__).parents[1] / "observability" / "prometheus.yml"
+    path = Path(__file__).parents[2] / "infra" / "prometheus" / "prometheus.yml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    recommendation_job = next(
+        job for job in data["scrape_configs"] if job["job_name"] == "recommendation-service"
+    )
 
-    assert data["scrape_configs"][0]["metrics_path"] == "/metrics"
+    assert recommendation_job["metrics_path"] == "/metrics"

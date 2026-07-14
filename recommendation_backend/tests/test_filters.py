@@ -64,7 +64,7 @@ def test_trending_uses_production_filters(monkeypatch) -> None:
     valid = MovieMetadata(movie_id="valid", slug="valid", title="Valid")
     monkeypatch.setattr(
         "app.recommendation_service.service.trending_candidates",
-        lambda db, limit: [MovieMetadata(movie_id="bad", slug="", title=""), valid],
+        lambda db, limit, **kwargs: [MovieMetadata(movie_id="bad", slug="", title=""), valid],
     )
 
     response = trending_recommendations(db=None, limit=5)
@@ -120,7 +120,7 @@ def test_empty_after_filters_uses_safe_fallback(monkeypatch) -> None:
     safe = MovieMetadata(movie_id="safe", slug="safe", title="Safe")
     monkeypatch.setattr(
         "app.recommendation_service.service.trending_candidates",
-        lambda db, limit: [MovieMetadata(movie_id="bad", slug="", title="")],
+        lambda db, limit, **kwargs: [MovieMetadata(movie_id="bad", slug="", title="")],
     )
     monkeypatch.setattr(
         "app.recommendation_service.service.latest_candidates",
