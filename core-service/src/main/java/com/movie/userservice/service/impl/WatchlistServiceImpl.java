@@ -9,6 +9,7 @@ import com.movie.userservice.mapper.WatchlistMapper;
 import com.movie.userservice.repository.MovieRepository;
 import com.movie.userservice.repository.WatchlistRepository;
 import com.movie.userservice.service.WatchlistService;
+import com.movie.userservice.service.RecommendationEventPublisher;
 import com.movie.userservice.util.JwtUserContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -25,6 +26,7 @@ public class WatchlistServiceImpl implements WatchlistService {
     private final WatchlistRepository watchlistRepository;
     private final MovieRepository movieRepository;
     private final WatchlistMapper watchlistMapper;
+    private final RecommendationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -44,6 +46,7 @@ public class WatchlistServiceImpl implements WatchlistService {
                 .build();
 
         Watchlist saved = watchlistRepository.save(watchlist);
+        eventPublisher.publish(accountId, movie.getSlug(), "favorite");
         return watchlistMapper.toResponse(saved);
     }
 
@@ -56,6 +59,7 @@ public class WatchlistServiceImpl implements WatchlistService {
                 .orElseThrow(() -> new AppException(ErrorCode.WATCHLIST_NOT_FOUND));
 
         watchlistRepository.delete(watchlist);
+        eventPublisher.publish(accountId, watchlist.getMovie().getSlug(), "unfavorite");
         return watchlistMapper.toResponse(watchlist);
     }
 
