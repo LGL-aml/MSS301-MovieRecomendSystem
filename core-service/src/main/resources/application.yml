@@ -52,6 +52,9 @@ eureka:
 app:
   kafka:
     enabled: true
+  recommendation:
+    base-url: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
+    api-token: ${RECOMMENDER_API_TOKEN:}
   subscription:
     free-episode-limit: 2
     expiry-check-cron: "0 0 2 * * *"  

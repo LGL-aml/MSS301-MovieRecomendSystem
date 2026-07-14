@@ -52,10 +52,10 @@ spring:
               predicates:
                 - Path=/api/subscriptions/**
 
-            - id: core-service-stream
+            - id: core-service-interactions
               uri: lb://core-service
               predicates:
-                - Path=/api/stream/**
+                - Path=/api/interactions/**
 
             - id: core-service-admin
               uri: lb://core-service
