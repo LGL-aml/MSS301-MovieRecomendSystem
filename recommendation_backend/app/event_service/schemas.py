@@ -24,7 +24,7 @@ class EventCreate(BaseModel):
     user_id: str = Field(min_length=1, max_length=255)
     movie_id: str = Field(min_length=1, max_length=255)
     event_type: EventType
-    timestamp: datetime | None = None
+    timestamp: datetime | None = Field(default=None, validate_default=True)
     progress: float | None = Field(default=None, ge=0, le=1)
     watch_duration_seconds: int | None = Field(default=None, ge=0)
     session_id: str | None = Field(default=None, max_length=255)

@@ -55,3 +55,11 @@ def test_unfavorite_reverses_favorite_signal() -> None:
     event = EventCreate(user_id="u1", movie_id="m1", event_type=EventType.UNFAVORITE)
 
     assert calculate_event_weight(event) == -6.0
+
+
+def test_omitted_timestamp_defaults_to_now() -> None:
+    event = EventCreate(user_id="u1", movie_id="m1", event_type=EventType.VIEW_DETAIL)
+
+    assert event.timestamp is not None
+    assert event.timestamp.tzinfo is not None
+    assert (datetime.now(UTC) - event.timestamp).total_seconds() < 5
