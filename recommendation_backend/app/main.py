@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI
 from sqlalchemy import text
 from starlette.responses import JSONResponse, Response
@@ -19,6 +21,8 @@ from app.recommendation_service import online_models  # noqa: F401
 from app.recommendation_service.cache import recommendation_cache, redis_required_for_cache
 from app.recommendation_service.online_router import router as online_feedback_router
 from app.recommendation_service.router import router as recommendation_router
+
+logger = logging.getLogger(__name__)
 
 
 def configure_otel(app: FastAPI) -> None:
@@ -59,6 +63,19 @@ def create_app() -> FastAPI:
     @app.on_event("startup")
     def on_startup() -> None:
         create_all_tables()
+        settings = get_settings()
+        if not settings.reco_autoload_model:
+            logger.info("RECO_AUTOLOAD_MODEL=false — skipping model registry load")
+            return
+        loaded = model_registry.try_reload()
+        if loaded:
+            logger.info(
+                "Loaded active model version=%s dataset=%s",
+                loaded.model_version,
+                loaded.dataset_version,
+            )
+        else:
+            logger.warning("No active model — using fallbacks (readyz degraded)")
 
     @app.get("/health")
     def health() -> dict[str, str]:

@@ -1,3 +1,6 @@
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.event_service.models import RecommendationEvent
@@ -51,6 +54,68 @@ def content_based_candidates(
     if len(movies) < limit:
         movies.extend(latest_candidates(limit=limit - len(movies)))
 
+    return _dedupe_movies(movies)[:limit]
+
+
+def covisitation_candidates(
+    db: Session,
+    history: list[RecommendationEvent],
+    limit: int = 20,
+    window_days: int = 30,
+) -> list[MovieMetadata]:
+    """Users who interacted with seed movies also interacted with these."""
+    seed_ids = [
+        event.movie_id
+        for event in history[:15]
+        if getattr(event, "event_weight", 0) and float(event.event_weight) > 0
+    ]
+    if not seed_ids or db is None:
+        return []
+
+    since = datetime.now(UTC) - timedelta(days=window_days)
+    seed_rows = db.execute(
+        select(RecommendationEvent.user_id).where(
+            and_(
+                RecommendationEvent.movie_id.in_(seed_ids),
+                RecommendationEvent.event_weight > 0,
+                RecommendationEvent.timestamp >= since,
+            )
+        )
+    ).all()
+    user_ids = {row[0] for row in seed_rows}
+    if not user_ids:
+        return []
+
+    co_rows = db.execute(
+        select(RecommendationEvent.movie_id, RecommendationEvent.user_id).where(
+            and_(
+                RecommendationEvent.user_id.in_(user_ids),
+                RecommendationEvent.event_weight > 0,
+                RecommendationEvent.timestamp >= since,
+                RecommendationEvent.movie_id.notin_(seed_ids),
+            )
+        )
+    ).all()
+
+    counts: dict[str, int] = {}
+    for movie_id, _user_id in co_rows:
+        counts[str(movie_id)] = counts.get(str(movie_id), 0) + 1
+
+    ranked_ids = [
+        movie_id
+        for movie_id, _ in sorted(counts.items(), key=lambda item: item[1], reverse=True)[
+            :limit
+        ]
+    ]
+    if not ranked_ids:
+        return []
+
+    client = PhimApiClient()
+    movies: list[MovieMetadata] = []
+    for movie_id in ranked_ids:
+        movie = client.movie_detail(movie_id)
+        if movie:
+            movies.append(movie)
     return _dedupe_movies(movies)[:limit]
 
 

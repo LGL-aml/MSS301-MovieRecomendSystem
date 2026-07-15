@@ -46,6 +46,18 @@ def get_seen_movie_ids(db: Session, user_id: str) -> set[str]:
     return set(db.scalars(stmt))
 
 
+def get_blocked_movie_ids(db: Session, user_id: str) -> set[str]:
+    """Movies the user should not see again (dislike / low rating / unfavorite)."""
+    stmt = select(RecommendationEvent.movie_id).where(
+        RecommendationEvent.user_id == user_id,
+        (
+            (RecommendationEvent.event_type.in_(("dislike", "unfavorite")))
+            | (RecommendationEvent.event_weight < 0)
+        ),
+    )
+    return set(db.scalars(stmt))
+
+
 def count_positive_events(db: Session, user_id: str) -> int:
     stmt = select(func.count()).select_from(RecommendationEvent).where(
         RecommendationEvent.user_id == user_id,

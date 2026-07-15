@@ -1,8 +1,18 @@
 {
   "id": "lauphim-realm",
   "realm": "lauphim-realm",
+  "displayName": "LauPhim",
+  "displayNameHtml": "LauPhim",
   "enabled": true,
   "sslRequired": "none",
+  "loginTheme": "lauphim",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["vi"],
+  "defaultLocale": "vi",
+  "loginWithEmailAllowed": true,
+  "registrationEmailAsUsername": true,
+  "rememberMe": true,
+  "resetPasswordAllowed": true,
   "roles": {
     "realm": [
       {
