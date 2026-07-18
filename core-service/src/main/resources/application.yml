@@ -63,11 +63,11 @@ app:
       tmn-code: ${VNPAY_TMN_CODE:}
       hash-secret: ${VNPAY_HASH_SECRET:}
       url: ${VNPAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
-      return-url: ${VNPAY_RETURN_URL:http://localhost:8080/api/subscriptions/payment-callback}
+      return-url: ${VNPAY_RETURN_URL:http://localhost:3001/api/subscriptions/payment-callback}
     stripe:
       secret-key: ${STRIPE_SECRET_KEY:sk_test_51TuSj4PFEBAKdTmxpTuc4uHxcOJ1VoVCfZxoKiG6EohuPbbGtJ4f6XsCeW7ZqCPuvv3b5o6kUAQjG53hM3aVVypi00rpHbT1fu}
       publishable-key: ${STRIPE_PUBLISHABLE_KEY:pk_test_51TuSj4PFEBAKdTmx0S4pz0SABfUQl7pUvPCmV9Pxtn3xaUJl2S5aPGpM6g8ysRcktW68QUBFFESRVdfMi3a39DJ200l20DN1aV}
-      return-url: ${STRIPE_RETURN_URL:http://localhost:8080/api/subscriptions/payment-callback}
+      return-url: ${STRIPE_RETURN_URL:http://localhost:3001/api/subscriptions/payment-callback}
   stream:
     base-url: ${STREAM_BASE_URL:http://localhost:8080/api/stream}
     allowed-origins: ${STREAM_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081,http://localhost:63342}
