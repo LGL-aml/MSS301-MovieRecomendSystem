@@ -15,10 +15,10 @@
 | 4. User Profile & Watchlist | 15 | 10 | 5 |
 | 5. Interactions & Comments | 9 | 9 | 0 |
 | 6. Subscriptions | 5 | 0 | 5 |
-| 7. Streaming | 4 | 0 | 4 |
+| 7. Streaming | 4 | 4 | 0 |
 | 8. Admin | 17 | 17 | 0 |
 | 9. Recommendation (public) | 6 | 2 | 4 |
-| **Tổng** | **68** | **48** | **20** |
+| **Tổng** | **68** | **52** | **16** |
 
 ---
 
@@ -95,16 +95,16 @@
 | ❌ | GET/POST | `/api/subscriptions/payment-callback` | **Chưa tích hợp** — Callback thanh toán |
 | ❌ | GET | `/api/subscriptions/history` | **Chưa tích hợp** — Lịch sử giao dịch |
 
-## ▶️ Cụm 7 — Streaming (`/api/stream`) — ⚠️ CHƯA TÍCH HỢP TOÀN BỘ
+## ▶️ Cụm 7 — Streaming (`/api/stream`) — ✅ ĐÃ TÍCH HỢP
 
 | FE | Method | Path | Chức năng |
 |----|--------|------|-----------|
-| ❌ | POST | `/api/stream/token` | **Chưa tích hợp** — Cấp stream token |
-| ❌ | GET | `/api/stream/token` | **Chưa tích hợp** — Lấy stream token |
-| ❌ | GET | `/api/stream/watch.m3u8` | **Chưa tích hợp** — Playlist HLS qua proxy |
-| ❌ | GET | `/api/stream/{*subpath}` | **Chưa tích hợp** — Proxy segment |
+| ✅ | POST | `/api/stream/token` | Cấp stream token |
+| ✅ | GET | `/api/stream/token` | Lấy stream token |
+| ✅ | GET | `/api/stream/watch.m3u8` | Playlist HLS qua proxy |
+| ✅ | GET | `/api/stream/{*subpath}` | Proxy segment |
 
-> FE hiện phát trực tiếp `link_m3u8`/`stream_url` từ dữ liệu phim (hls.js), **không** đi qua stream-proxy/token của backend.
+> FE đã tích hợp lấy stream token qua endpoint `/api/stream/token` và phát thông qua proxy `/api/stream/watch.m3u8` bảo mật của API Gateway.
 
 ## 🛠️ Cụm 8 — Admin (`/api/admin/**`)
 
