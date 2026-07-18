@@ -8,7 +8,11 @@ def export_latest() -> Path:
     settings = get_settings()
     root = settings.artifacts_dir / "models" / "lightgcn"
     versions = sorted(
-        [path for path in root.glob("lightgcn-*") if path.is_dir()],
+        [
+            path
+            for path in root.iterdir()
+            if path.is_dir() and path.name.startswith("lightgcn_")
+        ],
         key=lambda path: path.name,
         reverse=True,
     )

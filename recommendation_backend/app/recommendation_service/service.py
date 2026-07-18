@@ -12,22 +12,39 @@ from app.core.metrics import (
     recommendation_filter_drop_total,
     recommendation_graph_latency_seconds,
 )
-from app.event_service.repository import count_positive_events, get_seen_movie_ids, get_user_history
+from app.event_service.repository import (
+    count_positive_events,
+    get_blocked_movie_ids,
+    get_seen_movie_ids,
+    get_user_history,
+)
 from app.knowledge_graph.graph_reranker import apply_graph_rag_rerank
 from app.model_serving_service.service import score_candidates
 from app.recommendation_service.cache import recommendation_cache, recommendation_cache_key
 from app.recommendation_service.candidate_generators import (
     content_based_candidates,
+    covisitation_candidates,
     latest_candidates,
     trending_candidates,
 )
 from app.recommendation_service.filters import apply_production_filters
+from app.recommendation_service.online_repository import log_impressions_for_response
 from app.recommendation_service.reranker import diversity_rerank, sort_and_limit
 from app.recommendation_service.trace import create_trace
+from app.model_serving_service.model_registry import model_registry
 from app.shared.movie_client import PhimApiClient
 from app.shared.schemas import MovieMetadata, RecommendationItem, RecommendationResponse
 
 logger = logging.getLogger(__name__)
+
+
+def _safe_log_impressions(db: Session | None, response: RecommendationResponse) -> None:
+    if db is None:
+        return
+    try:
+        log_impressions_for_response(db, response)
+    except Exception as exc:
+        logger.warning("Failed to log recommendation impressions: %s", exc)
 
 
 def home_recommendations(
@@ -52,11 +69,12 @@ def home_recommendations(
             recommendation_cache_hit_total.labels(route="home").inc()
             cached.trace = trace.finish() | {"cache_hit": True}
             logger.info("recommendation_trace", extra={"request_id": trace.request_id})
+            _safe_log_impressions(db, cached)
             return cached
         recommendation_cache_miss_total.labels(route="home").inc()
 
     history = get_user_history(db, user_id, limit=100)
-    seen_movie_ids = get_seen_movie_ids(db, user_id)
+    seen_movie_ids = get_seen_movie_ids(db, user_id) | get_blocked_movie_ids(db, user_id)
     positive_count = count_positive_events(db, user_id)
 
     if positive_count == 0:
@@ -81,6 +99,7 @@ def home_recommendations(
         )
         _record_empty_if_needed("home", response)
         _cache_response(cache_key, response)
+        _safe_log_impressions(db, response)
         return response
 
     if positive_count < settings.recommendation_min_model_events:
@@ -102,13 +121,34 @@ def home_recommendations(
         )
         _record_empty_if_needed("home", response)
         _cache_response(cache_key, response)
+        _safe_log_impressions(db, response)
         return response
 
     candidates = _candidate_pool(db, history, limit=limit * 4)
-    trace.candidate_sources.extend(["content_based_history", "trending", "latest"])
-    model_items = score_candidates(user_id, [movie.movie_id for movie in candidates])
+    trace.candidate_sources.extend(
+        ["content_based_history", "covisitation", "trending", "latest"]
+    )
+    candidate_ids = [movie.movie_id for movie in candidates]
+    model_items = score_candidates(user_id, candidate_ids)
+    model = model_registry.model
+    if model and user_id in model.user_mapping:
+        # Always score the in-model catalog for warm users so warm path
+        # does not depend on PhimAPI ID overlap with the trained movie set.
+        catalog_ids = list(model.movie_mapping.keys())
+        catalog_items = score_candidates(user_id, catalog_ids)
+        by_id = {item.movie_id: item for item in model_items}
+        for item in catalog_items:
+            existing = by_id.get(item.movie_id)
+            if existing is None or item.score > existing.score:
+                by_id[item.movie_id] = item
+        model_items = sorted(by_id.values(), key=lambda item: item.score, reverse=True)
+        if catalog_items and "model_catalog" not in trace.candidate_sources:
+            trace.candidate_sources.append("model_catalog")
     if model_items:
         movie_by_id = {movie.movie_id: movie for movie in candidates}
+        missing_ids = [item.movie_id for item in model_items if item.movie_id not in movie_by_id]
+        if missing_ids:
+            movie_by_id.update(PhimApiClient().movie_details(missing_ids))
         ranked = [
             RecommendationItem(
                 movie_id=item.movie_id,
@@ -116,7 +156,7 @@ def home_recommendations(
                 reason="model_ranked",
                 source=item.source,
                 reason_detail="Ranked by LightGCN from this user's interaction pattern.",
-                movie=movie_by_id.get(item.movie_id),
+                movie=movie_by_id.get(item.movie_id) or _stub_movie(item.movie_id),
             )
             for item in model_items
         ]
@@ -138,6 +178,7 @@ def home_recommendations(
     )
     _record_empty_if_needed("home", response)
     _cache_response(cache_key, response)
+    _safe_log_impressions(db, response)
     return response
 
 
@@ -160,6 +201,7 @@ def trending_recommendations(
     trace.num_candidates_after_filter = len(filtered)
     response = RecommendationResponse(items=sort_and_limit(filtered, limit), trace=trace.finish())
     _record_empty_if_needed("trending", response)
+    _safe_log_impressions(db, response)
     return response
 
 
@@ -169,26 +211,36 @@ def similar_recommendations(
     request_id: str | None = None,
 ) -> RecommendationResponse:
     trace = create_trace(request_id=request_id, route_type="similar")
-    client = PhimApiClient()
-    movie = client.movie_detail(movie_id)
-    candidates = []
-    if movie:
-        for genre in movie.genres[:2]:
-            candidates.extend(client.movies_by_category(genre, limit=limit))
-        for country in movie.countries[:1]:
-            candidates.extend(client.movies_by_country(country, limit=limit))
-    if not candidates:
-        candidates = latest_candidates(limit=limit)
-        trace.fallback_used = True
-        trace.candidate_sources.append("latest")
+    embedding_items = _similar_by_embeddings(movie_id, limit=limit * 2)
+    if embedding_items:
+        trace.candidate_sources.append("movie_embeddings")
+        for item in embedding_items:
+            if not item.reason_detail:
+                item.reason_detail = "Similar by LightGCN movie embedding proximity."
+        items = embedding_items
     else:
-        trace.candidate_sources.append("similar_movie_metadata")
+        client = PhimApiClient()
+        movie = client.movie_detail(movie_id)
+        candidates = []
+        if movie:
+            for genre in movie.genres[:2]:
+                candidates.extend(client.movies_by_category(genre, limit=limit))
+            for country in movie.countries[:1]:
+                candidates.extend(client.movies_by_country(country, limit=limit))
+        if not candidates:
+            candidates = latest_candidates(limit=limit)
+            trace.fallback_used = True
+            trace.candidate_sources.append("latest")
+        else:
+            trace.candidate_sources.append("similar_movie_metadata")
+            trace.fallback_used = True
 
-    items = [
-        item
-        for item in _items_from_movies(candidates, "similar_movie_metadata", "phimapi")
-        if item.movie_id != movie_id
-    ]
+        items = [
+            item
+            for item in _items_from_movies(candidates, "similar_movie_metadata", "phimapi")
+            if item.movie_id != movie_id
+        ]
+
     trace.num_candidates_before_filter = len(items)
     filtered = _filter_or_safe_fallback(items, {movie_id}, limit, trace)
     trace.filters_applied.extend(["watched", "availability", "metadata", "duplicate"])
@@ -248,9 +300,11 @@ def rerank(
 
 def _candidate_pool(db: Session, history: list, limit: int) -> list:
     movies = []
-    movies.extend(content_based_candidates(history, limit=limit // 2))
-    movies.extend(trending_candidates(db, limit=limit // 4))
-    movies.extend(latest_candidates(limit=limit // 4))
+    quarter = max(1, limit // 4)
+    movies.extend(content_based_candidates(history, limit=quarter))
+    movies.extend(covisitation_candidates(db, history, limit=quarter))
+    movies.extend(trending_candidates(db, limit=quarter))
+    movies.extend(latest_candidates(limit=quarter))
 
     seen: set[str] = set()
     deduped = []
@@ -260,6 +314,53 @@ def _candidate_pool(db: Session, history: list, limit: int) -> list:
         seen.add(movie.movie_id)
         deduped.append(movie)
     return deduped[:limit]
+
+
+def _similar_by_embeddings(movie_id: str, limit: int) -> list[RecommendationItem]:
+    model = model_registry.model
+    if not model:
+        return []
+    seed_index = model.movie_mapping.get(movie_id)
+    if seed_index is None:
+        return []
+
+    seed_vector = model.movie_embeddings[seed_index]
+    scores = model.movie_embeddings @ seed_vector
+    order = scores.argsort()[::-1]
+    index_to_movie = {index: mid for mid, index in model.movie_mapping.items()}
+    ranked_ids: list[str] = []
+    for idx in order:
+        movie_index = int(idx)
+        if movie_index == seed_index:
+            continue
+        candidate_id = index_to_movie.get(movie_index)
+        if not candidate_id:
+            continue
+        ranked_ids.append(candidate_id)
+        if len(ranked_ids) >= limit:
+            break
+
+    if not ranked_ids:
+        return []
+
+    client = PhimApiClient()
+    movie_by_id = client.movie_details(ranked_ids)
+    model_name = model.model_name
+    return [
+        RecommendationItem(
+            movie_id=candidate_id,
+            score=float(scores[model.movie_mapping[candidate_id]]),
+            reason="embedding_similar",
+            source=model_name,
+            reason_detail="Similar by LightGCN movie embedding proximity.",
+            movie=movie_by_id.get(candidate_id) or _stub_movie(candidate_id),
+        )
+        for candidate_id in ranked_ids
+    ]
+
+
+def _stub_movie(movie_id: str) -> MovieMetadata:
+    return MovieMetadata(movie_id=movie_id, slug=movie_id, title=movie_id)
 
 
 def _items_from_movies(movies: list, reason: str, source: str) -> list[RecommendationItem]:

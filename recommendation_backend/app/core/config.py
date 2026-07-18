@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     phimapi_base_url: str = "https://phimapi.com"
     phimapi_cache_ttl_seconds: int = 300
     artifacts_dir: Path = Path("artifacts")
+    reco_autoload_model: bool = Field(default=True, validation_alias="RECO_AUTOLOAD_MODEL")
     lightgcn_embedding_dim: int = 64
     lightgcn_num_layers: int = 3
     lightgcn_epochs: int = 30

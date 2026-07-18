@@ -261,6 +261,7 @@ services:
       - "8082:8080"
     volumes:
       - ./infra/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - ./infra/keycloak/themes/lauphim:/opt/keycloak/themes/lauphim:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -417,10 +418,11 @@ services:
       - RECOMMENDER_RATE_LIMIT_BACKEND=redis
       - RECOMMENDER_AUTH_ENABLED=${RECOMMENDER_AUTH_ENABLED:-false}
       - RECOMMENDER_API_TOKEN=${RECOMMENDER_API_TOKEN:-}
+      - RECO_AUTOLOAD_MODEL=${RECO_AUTOLOAD_MODEL:-true}
     ports:
       - "127.0.0.1:${RECOMMENDATION_SERVICE_PORT:-8000}:8000"
     volumes:
-      - ./recommendation_backend/artifacts:/app/artifacts:ro
+      - ./recommendation_backend/artifacts:/app/artifacts
     depends_on:
       postgres:
         condition: service_healthy
@@ -435,6 +437,68 @@ services:
       interval: 15s
       timeout: 10s
       start_period: 30s
+
+  # One-shot / cron-friendly offline retrain (profile: reco-train)
+  reco-train:
+    profiles: ["reco-train"]
+    build:
+      context: ./recommendation_backend
+      dockerfile: Dockerfile
+    image: mss301/recommendation-service:latest
+    container_name: reco-train
+    environment:
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/movie_recommendation_db
+      - LIGHTGCN_EPOCHS=${LIGHTGCN_EPOCHS:-15}
+      - RECO_FORCE_PROMOTE=${RECO_FORCE_PROMOTE:-false}
+      - RECO_RELOAD_URL=http://recommendation-service:8000/model/reload
+    volumes:
+      - ./recommendation_backend/artifacts:/app/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      recommendation-service:
+        condition: service_started
+    networks:
+      - app-network
+    entrypoint: ["bash", "/app/scripts/retrain_and_reload.sh"]
+    restart: "no"
+
+  # Periodic retrain loop (profile: reco-cron). Default interval = 7 days.
+  reco-cron:
+    profiles: ["reco-cron"]
+    build:
+      context: ./recommendation_backend
+      dockerfile: Dockerfile
+    image: mss301/recommendation-service:latest
+    container_name: reco-cron
+    environment:
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/movie_recommendation_db
+      - LIGHTGCN_EPOCHS=${LIGHTGCN_EPOCHS:-15}
+      - RECO_FORCE_PROMOTE=${RECO_FORCE_PROMOTE:-false}
+      - RECO_RELOAD_URL=http://recommendation-service:8000/model/reload
+      - RECO_RETRAIN_INTERVAL_SECONDS=${RECO_RETRAIN_INTERVAL_SECONDS:-604800}
+    volumes:
+      - ./recommendation_backend/artifacts:/app/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      recommendation-service:
+        condition: service_started
+    networks:
+      - app-network
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+        INTERVAL="$${RECO_RETRAIN_INTERVAL_SECONDS:-604800}"
+        echo "[reco-cron] interval=$${INTERVAL}s — first run after sleep, then loop"
+        while true; do
+          sleep "$${INTERVAL}"
+          echo "[reco-cron] starting retrain $$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          bash /app/scripts/retrain_and_reload.sh || echo "[reco-cron] retrain failed (will retry next interval)"
+        done
+    restart: unless-stopped
 
 # ==========================================
 # VOLUMES

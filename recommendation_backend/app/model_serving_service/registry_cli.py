@@ -37,11 +37,17 @@ def registry_status(db: Session | None = None) -> dict:
         }
 
 
-def promote_model(model_version: str, db: Session | None = None) -> dict:
+def promote_model(
+    model_version: str,
+    db: Session | None = None,
+    *,
+    skip_metric_gate: bool = False,
+) -> dict:
     settings = get_settings()
     artifact_dir = _artifact_dir(model_version)
     manifest = _validate_candidate_artifact(artifact_dir)
-    _validate_metrics(manifest.get("metrics", {}))
+    if not skip_metric_gate:
+        _validate_metrics(manifest.get("metrics", {}))
     _smoke_inference(artifact_dir)
     with _session(db) as session:
         previous_active = session.scalar(
@@ -179,13 +185,18 @@ def main() -> None:
     sub.add_parser("list")
     promote = sub.add_parser("promote")
     promote.add_argument("--model-version", required=True)
+    promote.add_argument(
+        "--force",
+        action="store_true",
+        help="Skip HR/NDCG metric gates (bootstrap / emergency promote)",
+    )
     sub.add_parser("rollback")
     sub.add_parser("status")
     args = parser.parse_args()
     if args.command == "list":
         print(list_model_versions())
     elif args.command == "promote":
-        print(promote_model(args.model_version))
+        print(promote_model(args.model_version, skip_metric_gate=args.force))
     elif args.command == "rollback":
         print(rollback_model())
     elif args.command == "status":

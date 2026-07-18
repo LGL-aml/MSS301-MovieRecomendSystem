@@ -10,11 +10,17 @@ public interface WatchlistService {
 
     WatchlistResponse addToWatchlist(UUID movieId);
 
+    WatchlistResponse addToWatchlistBySlug(String movieSlug);
+
     WatchlistResponse removeFromWatchlist(UUID movieId);
+
+    WatchlistResponse removeFromWatchlistBySlug(String movieSlug);
 
     Page<WatchlistResponse> getMyWatchlist(Pageable pageable);
 
     boolean isInWatchlist(UUID movieId);
+
+    boolean isInWatchlistBySlug(String movieSlug);
 
     long getWatchlistCount();
 }

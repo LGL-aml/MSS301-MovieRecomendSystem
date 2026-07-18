@@ -1,0 +1,260 @@
+/* LauPhim login — mirror FE /auth/signup layout */
+
+:root {
+  --lp-bg: #020202;
+  --lp-fg: #f8f8f8;
+  --lp-card: #060606;
+  --lp-muted: #8f8f8f;
+  --lp-border: #2a2a2a;
+  --lp-primary: #56b5f5;
+  --lp-primary-hover: #3ea6ef;
+  --lp-accent: #ffcf84;
+  --lp-radius: 0.75rem;
+  --lp-danger: #ef4444;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body.lp-body {
+  min-height: 100vh;
+  color: var(--lp-fg);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background:
+    radial-gradient(ellipse 70% 45% at 20% 0%, rgba(255, 207, 132, 0.08), transparent 55%),
+    radial-gradient(ellipse 70% 45% at 80% 100%, rgba(86, 181, 245, 0.1), transparent 55%),
+    #020202;
+}
+
+.lp-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem 1rem;
+}
+
+.lp-wrap {
+  width: 100%;
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
+.lp-brand {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.lp-logo {
+  display: block;
+  margin: 0 auto 0.75rem;
+  height: 8rem;
+  width: auto;
+  object-fit: contain;
+}
+
+.lp-wordmark {
+  margin: 0;
+  font-size: 2.25rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  background: linear-gradient(90deg, var(--lp-accent), var(--lp-primary), var(--lp-accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lp-subtitle {
+  margin: 0.6rem 0 0;
+  color: var(--lp-muted);
+  font-size: 0.95rem;
+}
+
+.lp-panel {
+  width: 100%;
+}
+
+.lp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.lp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.lp-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgba(248, 248, 248, 0.82);
+}
+
+.lp-input-wrap {
+  position: relative;
+}
+
+.lp-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--lp-border);
+  border-radius: var(--lp-radius);
+  background: var(--lp-card);
+  color: var(--lp-fg);
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lp-input-wrap .lp-input {
+  padding-right: 3rem;
+}
+
+.lp-input::placeholder {
+  color: var(--lp-muted);
+}
+
+.lp-input:hover {
+  border-color: #3a3a3a;
+}
+
+.lp-input:focus {
+  border-color: var(--lp-accent);
+  box-shadow: 0 0 0 3px rgba(255, 207, 132, 0.18);
+}
+
+.lp-input-error {
+  border-color: rgba(239, 68, 68, 0.55) !important;
+}
+
+.lp-eye {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--lp-muted);
+  cursor: pointer;
+  padding: 0.25rem;
+  line-height: 1;
+  font-size: 1rem;
+}
+
+.lp-eye:hover {
+  color: var(--lp-fg);
+}
+
+.lp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 1.25rem;
+}
+
+.lp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--lp-muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.lp-check input {
+  accent-color: var(--lp-primary);
+}
+
+.lp-btn {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 0.25rem;
+  border: 0;
+  border-radius: var(--lp-radius);
+  background: linear-gradient(90deg, var(--lp-accent), #ffd9a0 40%, var(--lp-accent));
+  color: #111;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.2s ease, transform 0.15s ease;
+}
+
+.lp-btn:hover {
+  filter: brightness(1.05);
+}
+
+.lp-btn:active {
+  transform: translateY(1px);
+}
+
+.lp-link {
+  color: var(--lp-accent);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.lp-link:hover {
+  color: var(--lp-primary);
+}
+
+.lp-error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 0.85rem;
+}
+
+.lp-alert {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--lp-radius);
+  font-size: 0.875rem;
+}
+
+.lp-alert-error,
+.lp-alert-danger {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: #fca5a5;
+}
+
+.lp-alert-success {
+  background: rgba(86, 181, 245, 0.1);
+  border: 1px solid rgba(86, 181, 245, 0.25);
+  color: #bae6fd;
+}
+
+.lp-footer-note {
+  margin-top: 1.75rem;
+  text-align: center;
+  color: var(--lp-muted);
+  font-size: 0.9rem;
+}
+
+.lp-footer-note p {
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .lp-logo {
+    height: 6rem;
+  }
+
+  .lp-wordmark {
+    font-size: 1.85rem;
+  }
+}

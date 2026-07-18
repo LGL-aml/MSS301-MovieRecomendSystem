@@ -23,6 +23,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini ./alembic.ini
+COPY scripts ./scripts
+
+RUN chmod +x ./scripts/*.sh
 
 USER app
 EXPOSE 8000
