@@ -161,6 +161,13 @@ public class UserProfileController {
         return ResponseEntity.ok(ApiResponse.success(exists, "Success"));
     }
 
+    @GetMapping("/watchlist/check/slug/{movieSlug}")
+    @Operation(summary = "Check if movie slug is in watchlist")
+    public ResponseEntity<ApiResponse<Boolean>> checkWatchlistBySlug(@PathVariable String movieSlug) {
+        boolean exists = watchlistService.isInWatchlistBySlug(movieSlug);
+        return ResponseEntity.ok(ApiResponse.success(exists, "Success"));
+    }
+
     @PostMapping("/watchlist/{movieId}")
     @Operation(summary = "Add movie to watchlist")
     public ResponseEntity<ApiResponse<WatchlistResponse>> addToWatchlist(@PathVariable UUID movieId) {
@@ -168,10 +175,24 @@ public class UserProfileController {
         return ResponseEntity.ok(ApiResponse.success(response, "Movie added to watchlist"));
     }
 
+    @PostMapping("/watchlist/slug/{movieSlug}")
+    @Operation(summary = "Import a movie by slug when needed and add it to watchlist")
+    public ResponseEntity<ApiResponse<WatchlistResponse>> addToWatchlistBySlug(@PathVariable String movieSlug) {
+        WatchlistResponse response = watchlistService.addToWatchlistBySlug(movieSlug);
+        return ResponseEntity.ok(ApiResponse.success(response, "Movie added to watchlist"));
+    }
+
     @DeleteMapping("/watchlist/{movieId}")
     @Operation(summary = "Remove movie from watchlist")
     public ResponseEntity<ApiResponse<WatchlistResponse>> removeFromWatchlist(@PathVariable UUID movieId) {
         WatchlistResponse response = watchlistService.removeFromWatchlist(movieId);
+        return ResponseEntity.ok(ApiResponse.success(response, "Movie removed from watchlist"));
+    }
+
+    @DeleteMapping("/watchlist/slug/{movieSlug}")
+    @Operation(summary = "Remove a movie from watchlist by slug")
+    public ResponseEntity<ApiResponse<WatchlistResponse>> removeFromWatchlistBySlug(@PathVariable String movieSlug) {
+        WatchlistResponse response = watchlistService.removeFromWatchlistBySlug(movieSlug);
         return ResponseEntity.ok(ApiResponse.success(response, "Movie removed from watchlist"));
     }
 }
