@@ -53,6 +53,10 @@ def _patch_home_dependencies(
         lambda db, user_id: seen or set(),
     )
     monkeypatch.setattr(
+        "app.recommendation_service.service.get_blocked_movie_ids",
+        lambda db, user_id: set(),
+    )
+    monkeypatch.setattr(
         "app.recommendation_service.service.count_positive_events",
         lambda db, user_id: positive_count,
     )

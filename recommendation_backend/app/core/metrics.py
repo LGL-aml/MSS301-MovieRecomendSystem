@@ -1,4 +1,4 @@
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
 recommendation_request_total = Counter(
     "recommendation_request_total",
@@ -59,6 +59,11 @@ recommendation_feedback_event_total = Counter(
 recommendation_impression_total = Counter(
     "recommendation_impression_total",
     "Recommendation impressions",
+)
+recommendation_model_trained_timestamp = Gauge(
+    "recommendation_model_trained_timestamp",
+    "Unix timestamp of when the active model was trained (0 = unknown). "
+    "Alert on time() - this to detect stale models.",
 )
 
 

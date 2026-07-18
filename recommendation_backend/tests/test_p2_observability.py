@@ -45,6 +45,10 @@ def _configure_recommendation_request(monkeypatch, cache_enabled: bool = False) 
         lambda db, user_id: set(),
     )
     monkeypatch.setattr(
+        "app.recommendation_service.service.get_blocked_movie_ids",
+        lambda db, user_id: set(),
+    )
+    monkeypatch.setattr(
         "app.recommendation_service.service.count_positive_events",
         lambda db, user_id: 0,
     )

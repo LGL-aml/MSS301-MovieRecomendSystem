@@ -23,7 +23,30 @@ class Settings(BaseSettings):
     lightgcn_epochs: int = 30
     lightgcn_batch_size: int = 2048
     lightgcn_learning_rate: float = 0.001
+    # Early stopping: evaluate val NDCG@10 every N epochs, stop after
+    # `patience` evaluations without improvement (0 disables).
+    lightgcn_eval_every: int = 5
+    lightgcn_early_stop_patience: int = 3
     recommendation_min_model_events: int = 5
+    # A/B experimentation: deterministic user bucketing. Variants are
+    # "name:percent" pairs; percents must sum to 100.
+    reco_experiment_enabled: bool = True
+    reco_experiment_name: str = "home_exploration_v1"
+    reco_experiment_variants: str = "control:50,explore:50"
+    # Exploration: fraction of home slots replaced with fresh candidates to
+    # combat feedback-loop bias. Applies to the "explore" variant only when
+    # the experiment is enabled, otherwise to all users. 0 disables.
+    reco_exploration_epsilon: float = 0.1
+    # Impression fatigue: hide items shown >= threshold times within the
+    # window without any click/play from that user (0 disables).
+    reco_fatigue_impressions_threshold: int = 6
+    reco_fatigue_window_days: int = 14
+    # Training-data time decay half-life in days (0 disables decay).
+    dataset_half_life_days: float = 90.0
+    # Data-quality gate checked before training.
+    dataset_min_interactions: int = 10
+    dataset_min_users: int = 2
+    dataset_min_movies: int = 2
     recommender_auth_enabled: bool = False
     recommender_api_token: str = "change-me"
     recommender_rate_limit_enabled: bool = True

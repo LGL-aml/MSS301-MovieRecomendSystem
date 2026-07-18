@@ -50,3 +50,11 @@ groups:
           severity: warning
         annotations:
           summary: Rate limit spike detected
+      - alert: RecommendationModelStale
+        expr: recommendation_model_trained_timestamp > 0 and (time() - recommendation_model_trained_timestamp) > 14 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: Active recommendation model is older than 14 days — check the retrain cron
+

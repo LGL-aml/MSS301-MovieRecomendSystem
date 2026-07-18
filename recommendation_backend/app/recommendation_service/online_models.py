@@ -22,6 +22,7 @@ class RecommendationImpression(Base):
     model_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
     dataset_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
     graph_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    experiment_variant: Mapped[str | None] = mapped_column(String(64), nullable=True)
     candidate_source: Mapped[str] = mapped_column(String(255))
     reason_code: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(

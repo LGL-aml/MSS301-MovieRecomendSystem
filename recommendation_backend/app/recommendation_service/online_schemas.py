@@ -26,6 +26,7 @@ class ImpressionCreate(BaseModel):
     model_version: str | None = None
     dataset_version: str | None = None
     graph_version: str | None = None
+    experiment_variant: str | None = None
     candidate_source: str = Field(min_length=1)
     reason_code: str = Field(min_length=1)
 

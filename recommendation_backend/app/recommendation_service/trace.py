@@ -15,6 +15,7 @@ class RecommendationTrace:
     model_version: str | None = None
     dataset_version: str | None = None
     graph_version: str = "kg_disabled"
+    experiment_variant: str | None = None
     candidate_sources: list[str] = field(default_factory=list)
     filters_applied: list[str] = field(default_factory=list)
     fallback_used: bool = False
