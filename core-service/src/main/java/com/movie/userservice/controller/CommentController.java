@@ -49,4 +49,13 @@ public class CommentController {
         commentService.delete(commentId);
         return ResponseEntity.ok(ApiResponse.success(null, "Comment deleted"));
     }
+
+    @PostMapping("/{commentId}/vote")
+    public ResponseEntity<ApiResponse<Void>> vote(
+            @PathVariable String movieSlug,
+            @PathVariable UUID commentId,
+            @org.springframework.web.bind.annotation.RequestParam boolean isUpvote) {
+        commentService.vote(commentId, isUpvote);
+        return ResponseEntity.ok(ApiResponse.success(null, "Vote recorded"));
+    }
 }

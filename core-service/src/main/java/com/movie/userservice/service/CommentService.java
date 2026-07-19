@@ -41,10 +41,13 @@ public class CommentService {
         UUID accountId = JwtUserContext.getCurrentAccountId();
         Movie movie = findMovie(movieSlug);
 
+        // Naive regex over ML filter, add better filter when volume needs it
+        String filtered = content.replaceAll("(?i)(dm|clgt|vl|đm|vcl|địt|đụ|cặc|lồn)", "***");
+        
         Comment comment = Comment.builder()
                 .movieId(movie.getId())
                 .accountId(accountId)
-                .content(content.trim())
+                .content(filtered.trim())
                 .build();
         Comment saved = commentRepository.save(comment);
         return toResponse(saved, movie.getSlug(), accountId);
@@ -62,6 +65,27 @@ public class CommentService {
         commentRepository.delete(comment);
     }
 
+    @Transactional
+    public void vote(UUID commentId, boolean isUpvote) {
+        UUID accountId = JwtUserContext.getCurrentAccountId(); // Require auth
+        Comment comment = commentRepository.findById(commentId)
+                .orElseThrow(() -> new AppException(ErrorCode.COMMENT_NOT_FOUND));
+        
+        boolean removedUpvote = comment.getUpvoters().remove(accountId);
+        boolean removedDownvote = comment.getDownvoters().remove(accountId);
+
+        if (isUpvote) {
+            if (!removedUpvote) comment.getUpvoters().add(accountId);
+        } else {
+            if (!removedDownvote) comment.getDownvoters().add(accountId);
+        }
+
+        comment.setUpvotes(comment.getUpvoters().size());
+        comment.setDownvotes(comment.getDownvoters().size());
+        
+        commentRepository.save(comment);
+    }
+
     private CommentResponse toResponse(Comment comment, String movieSlug, UUID currentAccountId) {
         String authorName = userProfileRepository.findByAccountId(comment.getAccountId())
                 .map(UserProfile::getFullName)
@@ -69,7 +93,8 @@ public class CommentService {
                 .orElse(DEFAULT_AUTHOR_NAME);
         boolean own = currentAccountId != null && currentAccountId.equals(comment.getAccountId());
         return new CommentResponse(comment.getId(), comment.getMovieId(), movieSlug, comment.getAccountId(),
-                authorName, comment.getContent(), comment.getCreatedAt(), comment.getUpdatedAt(), own);
+                authorName, comment.getContent(), comment.getCreatedAt(), comment.getUpdatedAt(), own,
+                comment.getUpvotes(), comment.getDownvotes());
     }
 
     private Movie findMovie(String slug) {

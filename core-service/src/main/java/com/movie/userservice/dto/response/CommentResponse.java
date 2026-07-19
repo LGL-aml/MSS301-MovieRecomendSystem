@@ -14,6 +14,8 @@ public record CommentResponse(
         String content,
         @JsonProperty("created_at") LocalDateTime createdAt,
         @JsonProperty("updated_at") LocalDateTime updatedAt,
-        boolean own
+        boolean own,
+        int upvotes,
+        int downvotes
 ) {
 }
