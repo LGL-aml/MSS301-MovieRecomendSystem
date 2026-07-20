@@ -57,6 +57,11 @@ spring:
               predicates:
                 - Path=/api/interactions/**
 
+            - id: core-service-ads
+              uri: lb://core-service
+              predicates:
+                - Path=/api/ads/**
+
             - id: core-service-admin
               uri: lb://core-service
               predicates:

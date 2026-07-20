@@ -94,4 +94,27 @@ public class SubscriptionController {
                 "Success"
         ));
     }
+
+    @PostMapping("/cancel")
+    @Operation(summary = "Cancel auto-renew (keeps access until the period ends)")
+    public ResponseEntity<ApiResponse<UserSubscriptionResponse>> cancel(
+            @AuthenticationPrincipal Jwt jwt) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        return ResponseEntity.ok(ApiResponse.success(
+                subscriptionService.cancel(userId),
+                "Auto-renew cancelled"
+        ));
+    }
+
+    @PostMapping("/auto-renew")
+    @Operation(summary = "Enable or disable auto-renew for the active subscription")
+    public ResponseEntity<ApiResponse<UserSubscriptionResponse>> setAutoRenew(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam boolean enabled) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        return ResponseEntity.ok(ApiResponse.success(
+                subscriptionService.setAutoRenew(userId, enabled),
+                enabled ? "Auto-renew enabled" : "Auto-renew disabled"
+        ));
+    }
 }

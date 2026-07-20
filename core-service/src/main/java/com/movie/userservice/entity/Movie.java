@@ -78,6 +78,12 @@ public class Movie {
     @Column(length = 50)
     private String lang;
 
+    @Column(name = "actor", columnDefinition = "TEXT")
+    private String actor;
+
+    @Column(name = "director", columnDefinition = "TEXT")
+    private String director;
+
     @Column(name = "tmdb_type", length = 50)
     private String tmdbType;
 
