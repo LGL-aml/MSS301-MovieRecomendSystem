@@ -113,10 +113,14 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
     @Override
     public CatalogMoviePageResponse getMoviesByCategory(String categorySlug, int page, int limit) {
-        MovieCategory category = movieCategoryRepository.findBySlug(categorySlug)
+        List<String> categorySlugs = expandCategoryAliases(categorySlug);
+        MovieCategory category = categorySlugs.stream()
+                .map(movieCategoryRepository::findBySlug)
+                .flatMap(java.util.Optional::stream)
+                .findFirst()
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
-        Page<Movie> movies = movieRepository.findByCategoriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
-                categorySlug,
+        Page<Movie> movies = movieRepository.findByCategoriesSlugInAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
+                categorySlugs,
                 pageRequest(page, limit)
         );
         return new CatalogMoviePageResponse(
@@ -164,10 +168,11 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 predicates.add(cb.or(nameMatch, originNameMatch, localTitleMatch, contentMatch, actorMatch, directorMatch, cb.exists(catSubquery), cb.exists(countrySubquery)));
             }
 
-            // Category filter
+            // Category filter (anime ↔ hoat-hinh share the same catalog bucket)
             if (category != null && !category.isEmpty()) {
                 Join<Movie, MovieCategory> categoryJoin = root.join("categories", JoinType.INNER);
-                predicates.add(cb.equal(categoryJoin.get("slug"), category));
+                List<String> categorySlugs = expandCategoryAliases(category);
+                predicates.add(categoryJoin.get("slug").in(categorySlugs));
             }
 
             // Country filter
@@ -504,6 +509,18 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
             case "series", "tv", "phim-bo", "phimbo", "tv-shows", "tvshows" -> "tv";
             default -> null;
         };
+    }
+
+    /** Local seed uses "anime"; KKPhim historically uses "hoat-hinh". Treat both as one bucket. */
+    private List<String> expandCategoryAliases(String categorySlug) {
+        if (categorySlug == null || categorySlug.isBlank()) {
+            return List.of();
+        }
+        String normalized = categorySlug.trim().toLowerCase(Locale.ROOT);
+        if ("anime".equals(normalized) || "hoat-hinh".equals(normalized)) {
+            return List.of("anime", "hoat-hinh");
+        }
+        return List.of(normalized);
     }
 
     @Override

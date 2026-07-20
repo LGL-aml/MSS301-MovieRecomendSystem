@@ -160,7 +160,7 @@ public class ApiSyncServiceImpl implements ApiSyncService {
             }
         }
         
-        if (!fetchDetails) {
+        if (!Boolean.TRUE.equals(fetchDetails)) {
             run.setItemsSkipped(run.getItemsSkipped() + 1);
             return;
         }
@@ -223,14 +223,18 @@ public class ApiSyncServiceImpl implements ApiSyncService {
             movie.setTmdbVoteCount(detail.getTmdb().getVoteCount());
         }
         
-        // Map Categories
+        // Map Categories (normalize KKPhim "hoat-hinh" onto local "anime" seed slug)
         Set<MovieCategory> categories = new LinkedHashSet<>();
         if (detail.getCategory() != null) {
             for (KkPhimTaxonomyDto catDto : detail.getCategory()) {
-                MovieCategory cat = categoryRepository.findBySlug(catDto.getSlug()).orElseGet(() -> {
+                String categorySlug = normalizeCategorySlug(catDto.getSlug());
+                String categoryName = "anime".equals(categorySlug) && "hoat-hinh".equals(catDto.getSlug())
+                        ? "Anime"
+                        : catDto.getName();
+                MovieCategory cat = categoryRepository.findBySlug(categorySlug).orElseGet(() -> {
                     MovieCategory newCat = new MovieCategory();
-                    newCat.setSlug(catDto.getSlug());
-                    newCat.setName(catDto.getName());
+                    newCat.setSlug(categorySlug);
+                    newCat.setName(categoryName);
                     return categoryRepository.save(newCat);
                 });
                 categories.add(cat);
@@ -255,11 +259,15 @@ public class ApiSyncServiceImpl implements ApiSyncService {
 
         movie = movieRepository.save(movie);
         
-        // Map Episodes
-        if (detailResp.getEpisodes() != null) {
-            episodeRepository.deleteByMovieId(movie.getId()); // simple replace all for now
+        // Map Episodes — only replace when the provider returns at least one episode.
+        // An empty/non-null episodes array must not wipe playable rows already in DB.
+        if (detailResp.getEpisodes() != null && hasEpisodePayload(detailResp.getEpisodes())) {
+            episodeRepository.deleteByMovieId(movie.getId());
             int order = 1;
             for (KkPhimEpisodeServerDto server : detailResp.getEpisodes()) {
+                if (server.getServerData() == null) {
+                    continue;
+                }
                 for (KkPhimEpisodeDto epDto : server.getServerData()) {
                     Episode episode = new Episode();
                     episode.setMovieId(movie.getId());
@@ -303,6 +311,19 @@ public class ApiSyncServiceImpl implements ApiSyncService {
                 .map(String::trim)
                 .toList();
         return cleaned.isEmpty() ? null : String.join(", ", cleaned);
+    }
+
+    /** Map KKPhim animation slug onto the local catalog's "anime" category. */
+    private String normalizeCategorySlug(String slug) {
+        if (slug == null) {
+            return null;
+        }
+        return "hoat-hinh".equals(slug) ? "anime" : slug;
+    }
+
+    private boolean hasEpisodePayload(java.util.List<KkPhimEpisodeServerDto> episodes) {
+        return episodes.stream()
+                .anyMatch(server -> server.getServerData() != null && !server.getServerData().isEmpty());
     }
 
     private void saveSyncError(UUID runId, UUID sourceId, String externalId, String slug, int page, String msg) {
