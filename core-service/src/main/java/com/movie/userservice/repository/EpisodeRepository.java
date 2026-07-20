@@ -13,6 +13,8 @@ public interface EpisodeRepository extends JpaRepository<Episode, UUID> {
     List<Episode> findByMovieIdOrderBySortOrderAsc(UUID movieId);
     
     Optional<Episode> findByMovieIdAndSourceServerNameAndEpisodeSlug(UUID movieId, String sourceServerName, String episodeSlug);
+
+    Optional<Episode> findFirstByMovieIdAndEpisodeSlugOrderBySortOrderAsc(UUID movieId, String episodeSlug);
     
     void deleteByMovieId(UUID movieId);
 }
