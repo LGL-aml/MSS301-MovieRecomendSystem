@@ -22,7 +22,8 @@ public enum ErrorCode {
     PAYMENT_FAILED("Payment processing failed", HttpStatus.BAD_REQUEST),
     PAYMENT_ALREADY_PROCESSED("Payment has already been processed", HttpStatus.CONFLICT),
     SUBSCRIPTION_ALREADY_ACTIVE("You already have an active subscription", HttpStatus.CONFLICT),
-    COMMENT_NOT_FOUND("Comment not found", HttpStatus.NOT_FOUND);
+    COMMENT_NOT_FOUND("Comment not found", HttpStatus.NOT_FOUND),
+    COMMENT_ALREADY_REPORTED("You have already reported this comment", HttpStatus.CONFLICT);
 
     private final String message;
     private final HttpStatus status;

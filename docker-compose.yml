@@ -289,6 +289,7 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_PORT=8082
+      - JAVA_TOOL_OPTIONS=-Dserver.max-http-request-header-size=65536 -Dserver.max-http-header-size=65536
       - KEYCLOAK_SERVER_URL=http://keycloak:8080
       - KEYCLOAK_ISSUER_URI=http://localhost:8082/realms/lauphim-realm
       - KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs
@@ -330,6 +331,9 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_PORT=8081
+      # Logged-in requests carry a large next-auth cookie + Keycloak JWT + X-User-* headers;
+      # raise Tomcat's 8KB default so they aren't rejected with a 400 "Bad Request".
+      - JAVA_TOOL_OPTIONS=-Dserver.max-http-request-header-size=65536 -Dserver.max-http-header-size=65536
       - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/${POSTGRES_DB:-moviedb}
       - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-root}
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-password}
@@ -374,6 +378,8 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_PORT=8080
+      # Raise Netty's 8KB default so large logged-in headers aren't rejected (431/400).
+      - JAVA_TOOL_OPTIONS=-Dserver.max-http-request-header-size=65536 -Dserver.max-http-header-size=65536
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
       - SPRING_REDIS_HOST=redis
       - SPRING_REDIS_PORT=6379

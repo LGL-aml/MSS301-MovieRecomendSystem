@@ -33,7 +33,8 @@ public class SecurityConfig {
                                                                 "/api/iam/auth/register",
                                                                 "/api/iam/auth/refresh-token",
                                                                 "/api/iam/auth/validate-token",
-                                                                "/api/identity/register")
+                                                                "/api/identity/register",
+                                                                "/api/identity/forgot-password")
                                                 .permitAll()
                                                 .pathMatchers("/api/iam/auth/**").permitAll()
                                                 // Actuator & Swagger docs & error
@@ -56,6 +57,8 @@ public class SecurityConfig {
                                                                 "/api/recommendations/trending",
                                                                 "/api/recommendations/similar")
                                                 .permitAll()
+                                                // Ads: serving + tracking are public (ad-free enforced in-service)
+                                                .pathMatchers("/api/ads/**").permitAll()
                                                 // Admin restrictions
                                                 .pathMatchers("/api/admin/**", "/api/identity/admin/**", "/api/users/admin/**")
                                                 .access(adminRequired())

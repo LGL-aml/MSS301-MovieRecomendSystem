@@ -45,6 +45,15 @@ public class Comment {
     @Column(name = "content", nullable = false, length = 1000)
     private String content;
 
+    /** Parent comment id when this is a reply; null for top-level comments. */
+    @Column(name = "parent_id")
+    private UUID parentId;
+
+    /** Hidden by moderation; excluded from public listings. */
+    @Column(name = "hidden", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private boolean hidden = false;
+
     @Column(name = "upvotes", nullable = false, columnDefinition = "int default 0")
     private int upvotes = 0;
 

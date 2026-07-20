@@ -15,9 +15,12 @@ import com.movie.userservice.enums.PaymentStatus;
 import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
+import com.movie.userservice.enums.NotificationType;
 import com.movie.userservice.repository.PaymentTransactionRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
+import com.movie.userservice.service.AuditService;
+import com.movie.userservice.service.NotificationService;
 import com.movie.userservice.service.PaymentService;
 import com.movie.userservice.service.SubscriptionService;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +50,8 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final List<PaymentService> paymentServices;
     private final ObjectMapper objectMapper;
+    private final NotificationService notificationService;
+    private final AuditService auditService;
 
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -99,6 +104,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .status(SubscriptionStatus.PENDING)
                 .startDate(LocalDateTime.now())
                 .endDate(LocalDateTime.now().plusMonths(plan.getDurationMonths()))
+                .autoRenew(true)
                 .paymentTransactionId(transaction.getId())
                 .build();
 
@@ -176,6 +182,11 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 subscription.setEndDate(LocalDateTime.now().plusMonths(subscription.getPlan().getDurationMonths()));
                 subscriptionRepository.save(subscription);
                 log.info("Subscription activated for user {} until {}", transaction.getUserId(), subscription.getEndDate());
+                notificationService.create(transaction.getUserId(), NotificationType.SUBSCRIPTION,
+                        "Kích hoạt gói thành công",
+                        "Gói " + subscription.getPlan().getName() + " đã được kích hoạt, hiệu lực đến "
+                                + subscription.getEndDate().toLocalDate() + ".",
+                        "/goi-cua-toi");
             }
         } else {
             transaction.setStatus(PaymentStatus.FAILED);
@@ -238,6 +249,34 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .displayOrder(plan.getDisplayOrder())
                 .discountPercent(discountPercent)
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public UserSubscriptionResponse setAutoRenew(UUID userId, boolean enabled) {
+        UserSubscription sub = subscriptionRepository
+                .findFirstByUserIdAndStatusOrderByEndDateDesc(userId, SubscriptionStatus.ACTIVE)
+                .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
+        sub.setAutoRenew(enabled);
+        subscriptionRepository.save(sub);
+        log.info("User {} set auto-renew={} for subscription {}", userId, enabled, sub.getId());
+        return toSubscriptionResponse(sub);
+    }
+
+    @Override
+    @Transactional
+    public UserSubscriptionResponse cancel(UUID userId) {
+        // Cancel = stop auto-renew; the user keeps access until the paid period ends.
+        UserSubscription sub = subscriptionRepository
+                .findFirstByUserIdAndStatusOrderByEndDateDesc(userId, SubscriptionStatus.ACTIVE)
+                .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
+        sub.setAutoRenew(false);
+        subscriptionRepository.save(sub);
+        auditService.log(userId, "SUBSCRIPTION_CANCEL_AUTORENEW", "UserSubscription",
+                sub.getId().toString(), "Auto-renew cancelled by user");
+        log.info("User {} cancelled auto-renew for subscription {} (active until {})",
+                userId, sub.getId(), sub.getEndDate());
+        return toSubscriptionResponse(sub);
     }
 
     private UserSubscriptionResponse toSubscriptionResponse(UserSubscription sub) {

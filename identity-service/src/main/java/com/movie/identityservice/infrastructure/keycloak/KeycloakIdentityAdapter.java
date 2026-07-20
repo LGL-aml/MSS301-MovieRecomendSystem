@@ -108,6 +108,32 @@ public class KeycloakIdentityAdapter implements IdentityProviderPort {
                 .toBodilessEntity();
     }
 
+    @Override
+    public void sendPasswordResetEmail(String email) {
+        UUID userId;
+        try {
+            userId = findUserIdByEmail(email);
+        } catch (AppException e) {
+            // Unknown email — ignore silently to avoid user enumeration.
+            log.info("Password reset requested for a non-existent email; ignoring.");
+            return;
+        }
+        try {
+            restClient.put()
+                    .uri(serverUrl + "/admin/realms/" + realm + "/users/" + userId + "/execute-actions-email")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + getAdminAccessToken())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(List.of("UPDATE_PASSWORD"))
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Triggered Keycloak UPDATE_PASSWORD email for user {}", userId);
+        } catch (Exception e) {
+            // Most commonly the realm has no SMTP configured in a local demo — do not
+            // leak this to the caller; the endpoint still returns a generic success.
+            log.warn("Could not send Keycloak reset email (is realm SMTP configured?): {}", e.getMessage());
+        }
+    }
+
     private UUID findUserIdByEmail(String email) {
         JsonNode users = restClient.get()
                 .uri(serverUrl + "/admin/realms/" + realm + "/users?email=" + email + "&exact=true")

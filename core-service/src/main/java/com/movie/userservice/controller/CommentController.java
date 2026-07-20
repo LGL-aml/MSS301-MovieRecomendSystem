@@ -1,5 +1,6 @@
 package com.movie.userservice.controller;
 
+import com.movie.userservice.dto.request.CommentReportRequest;
 import com.movie.userservice.dto.request.CommentRequest;
 import com.movie.userservice.dto.response.ApiResponse;
 import com.movie.userservice.dto.response.CommentResponse;
@@ -57,5 +58,23 @@ public class CommentController {
             @org.springframework.web.bind.annotation.RequestParam boolean isUpvote) {
         commentService.vote(commentId, isUpvote);
         return ResponseEntity.ok(ApiResponse.success(null, "Vote recorded"));
+    }
+
+    @PostMapping("/{commentId}/replies")
+    public ResponseEntity<ApiResponse<CommentResponse>> reply(
+            @PathVariable String movieSlug,
+            @PathVariable UUID commentId,
+            @Valid @RequestBody CommentRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                commentService.reply(movieSlug, commentId, request.content()), "Reply posted"));
+    }
+
+    @PostMapping("/{commentId}/report")
+    public ResponseEntity<ApiResponse<Void>> report(
+            @PathVariable String movieSlug,
+            @PathVariable UUID commentId,
+            @RequestBody(required = false) CommentReportRequest request) {
+        commentService.report(commentId, request == null ? null : request.reason());
+        return ResponseEntity.ok(ApiResponse.success(null, "Report submitted"));
     }
 }

@@ -21,4 +21,8 @@ public interface SubscriptionService {
     void handlePaymentCallback(PaymentCallbackRequest callback);
 
     List<PaymentHistoryResponse> getPaymentHistory(UUID userId);
+
+    UserSubscriptionResponse setAutoRenew(UUID userId, boolean enabled);
+
+    UserSubscriptionResponse cancel(UUID userId);
 }

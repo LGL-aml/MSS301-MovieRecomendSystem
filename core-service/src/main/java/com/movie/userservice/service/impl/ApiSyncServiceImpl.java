@@ -210,6 +210,8 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         movie.setEpisodeTotal(detail.getEpisodeTotal());
         movie.setQuality(detail.getQuality());
         movie.setLang(detail.getLang());
+        movie.setActor(joinNames(detail.getActor()));
+        movie.setDirector(joinNames(detail.getDirector()));
         movie.setPopularityScore(isNew ? 0 : movie.getPopularityScore());
         movie.setReleaseRank(isNew ? 0 : movie.getReleaseRank());
         movie.setExternalId(externalId);
@@ -289,6 +291,18 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         } else {
             run.setItemsUpdated(run.getItemsUpdated() + 1);
         }
+    }
+
+    /** Join a provider's actor/director name list into a searchable, comma-separated string. */
+    private String joinNames(java.util.List<String> names) {
+        if (names == null) {
+            return null;
+        }
+        java.util.List<String> cleaned = names.stream()
+                .filter(name -> name != null && !name.isBlank())
+                .map(String::trim)
+                .toList();
+        return cleaned.isEmpty() ? null : String.join(", ", cleaned);
     }
 
     private void saveSyncError(UUID runId, UUID sourceId, String externalId, String slug, int page, String msg) {
