@@ -27,10 +27,37 @@ public interface MovieRepository extends JpaRepository<Movie, UUID>, JpaSpecific
     List<Movie> findAllSearchDocuments();
 
     @EntityGraph(attributePaths = {"categories", "countries"})
+    List<Movie> findAllBySlugInAndIsVisibleTrue(Collection<String> slugs);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    Page<Movie> findAllByIsFeaturedTrueAndIsVisibleTrueOrderByDisplayOrderDescPopularityScoreDesc(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    Page<Movie> findAllByIsHotTrueAndIsVisibleTrueOrderByDisplayOrderDescPopularityScoreDesc(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
     Page<Movie> findAllByIsVisibleTrueOrderByReleaseRankDesc(Pageable pageable);
 
     @EntityGraph(attributePaths = {"categories", "countries"})
     Page<Movie> findAllByIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(Pageable pageable);
+
+    /**
+     * Editorial ordering for the home hero. Admin-curated featured titles win,
+     * hot titles fill the remaining slots, then catalog popularity provides a
+     * deterministic fallback so the hero never depends on hardcoded slugs.
+     */
+    @Query("""
+            select m from Movie m
+            where m.isVisible = true
+            order by
+                case when m.isFeatured = true then 0
+                     when m.isHot = true then 1
+                     else 2 end,
+                m.displayOrder desc,
+                m.popularityScore desc,
+                m.releaseRank desc
+            """)
+    Page<Movie> findHomeHeroMovies(Pageable pageable);
 
     @EntityGraph(attributePaths = {"categories", "countries"})
     Page<Movie> findByCountriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(String countrySlug, Pageable pageable);

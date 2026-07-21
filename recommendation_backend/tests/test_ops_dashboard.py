@@ -1,6 +1,7 @@
 """Ops dashboard: path-mix, overview, debug wrappers."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -74,6 +75,16 @@ def test_path_mix_aggregates_reason_source_ladder(ops_session: Session) -> None:
 
 def test_ops_overview_includes_model_config_kpi_path_mix(ops_session: Session) -> None:
     _add_impression(ops_session, movie_id="a", reason="trending_fallback", source="event_stats")
+    ops_session.add(
+        RecommendationEvent(
+            user_id="u1",
+            movie_id="a",
+            event_type="view_detail",
+            event_weight=1.0,
+            timestamp=datetime.now(UTC),
+        )
+    )
+    ops_session.commit()
     overview = ops_overview(ops_session, window_days=7)
 
     assert "model" in overview
@@ -83,6 +94,8 @@ def test_ops_overview_includes_model_config_kpi_path_mix(ops_session: Session) -
     assert overview["config"]["recommendation_min_model_events"] == 5
     assert overview["kpi"]["impressions"] == 1
     assert overview["path_mix"]["total_impressions"] == 1
+    assert overview["catalog_engagement"]["detail_views"] == 1
+    assert overview["catalog_engagement"]["total"] == 1
     assert overview["ready_status"] in {"ready", "degraded"}
 
 
