@@ -44,7 +44,8 @@ public class SecurityConfig {
                                 "/api/stream/**",
                                 "/api/interactions/movies/*/comments").permitAll()
                         .requestMatchers(
-                                "/api/subscriptions/payment-callback").permitAll()
+                                "/api/subscriptions/payment-callback",
+                                "/api/subscriptions/payment-webhook/stripe").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/interactions/movies/*/events").permitAll()
                         .requestMatchers("/api/ads/**").permitAll()
                         // WebSocket handshake authenticates itself via a token

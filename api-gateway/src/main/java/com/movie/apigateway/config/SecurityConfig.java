@@ -53,6 +53,11 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .pathMatchers("/api/subscriptions/payment-callback")
                                                 .permitAll()
+                                                // Stripe authenticates this machine-to-machine request with
+                                                // Stripe-Signature; the core service verifies the raw payload.
+                                                .pathMatchers(HttpMethod.POST,
+                                                                "/api/subscriptions/payment-webhook/stripe")
+                                                .permitAll()
                                                 .pathMatchers(HttpMethod.GET,
                                                                 "/api/recommendations/trending",
                                                                 "/api/recommendations/similar")
