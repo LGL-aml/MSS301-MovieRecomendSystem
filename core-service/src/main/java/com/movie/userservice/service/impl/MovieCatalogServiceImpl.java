@@ -527,18 +527,22 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
         String firstEpisodeStreamUrl = null;
         List<CatalogServerResponse> serverResponses = new ArrayList<>();
+        // Resolve subscription once — avoid N DB hits via canAccessEpisode per episode.
+        final boolean subscribed = Boolean.TRUE.equals(userHasAccess);
 
         if (!episodes.isEmpty()) {
             // 1. Populate the first episode's m3u8Url for quick play (backward compatibility)
             Episode firstEpisode = episodes.get(0);
-            boolean firstEpAccessible = contentAccessService.canAccessEpisode(currentUserId, finalMovie, 0);
+            boolean firstEpAccessible = switch (effectivePremiumType) {
+                case FREE -> true;
+                case PREMIUM -> subscribed;
+                case FREEMIUM -> subscribed || freeEpisodeLimit > 0;
+            };
             if (firstEpAccessible && firstEpisode.getSourceM3u8Link() != null) {
                 try {
-                    firstEpisodeStreamUrl = streamTokenService.generateToken(
-                            com.movie.userservice.dto.request.StreamTokenRequest.builder()
-                                    .episodeId(firstEpisode.getId().toString())
-                                    .build()
-                    ).getStreamUrl();
+                    firstEpisodeStreamUrl = streamTokenService
+                            .generateTokenFromSourceUrl(firstEpisode.getSourceM3u8Link())
+                            .getStreamUrl();
                 } catch (Exception e) {
                     log.error("Failed to generate secure stream URL for first episode {}", firstEpisode.getId(), e);
                 }
@@ -561,16 +565,18 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                     .map(entry -> {
                         List<CatalogEpisodeResponse> items = entry.getValue().stream().map(ep -> {
                             int epIndex = episodeIndexes.get(ep.getId());
-                            boolean canAccess = contentAccessService.canAccessEpisode(currentUserId, finalMovie, epIndex);
+                            boolean canAccess = switch (effectivePremiumType) {
+                                case FREE -> true;
+                                case PREMIUM -> subscribed;
+                                case FREEMIUM -> epIndex < freeEpisodeLimit || subscribed;
+                            };
 
                             String epStreamUrl = null;
                             if (canAccess && ep.getSourceM3u8Link() != null) {
                                 try {
-                                    epStreamUrl = streamTokenService.generateToken(
-                                            com.movie.userservice.dto.request.StreamTokenRequest.builder()
-                                                    .episodeId(ep.getId().toString())
-                                                    .build()
-                                    ).getStreamUrl();
+                                    epStreamUrl = streamTokenService
+                                            .generateTokenFromSourceUrl(ep.getSourceM3u8Link())
+                                            .getStreamUrl();
                                 } catch (Exception e) {
                                     log.error("Failed to generate secure stream URL for episode {}", ep.getId(), e);
                                 }
