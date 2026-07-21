@@ -8,6 +8,7 @@ import com.movie.userservice.dto.response.PaymentInitResponse;
 import com.movie.userservice.dto.response.SubscriptionPlanResponse;
 import com.movie.userservice.dto.response.UserSubscriptionResponse;
 import com.movie.userservice.service.SubscriptionService;
+import com.movie.userservice.service.StripeWebhookService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestHeader;
 
 import java.util.List;
 import java.util.Map;
@@ -34,6 +36,7 @@ import java.util.UUID;
 public class SubscriptionController {
 
     private final SubscriptionService subscriptionService;
+    private final StripeWebhookService stripeWebhookService;
 
     @GetMapping("/plans")
     @Operation(summary = "Get all active subscription plans (public)")
@@ -82,6 +85,15 @@ public class SubscriptionController {
                 .build();
         subscriptionService.handlePaymentCallback(callback);
         return ResponseEntity.ok(ApiResponse.success("Payment processed", "Success"));
+    }
+
+    @PostMapping(value = "/payment-webhook/stripe", consumes = "application/json")
+    @Operation(summary = "Handle signed Stripe Checkout webhook")
+    public ResponseEntity<Void> stripeWebhook(
+            @RequestHeader(name = "Stripe-Signature", required = false) String signature,
+            @RequestBody String payload) {
+        stripeWebhookService.process(payload, signature);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/history")

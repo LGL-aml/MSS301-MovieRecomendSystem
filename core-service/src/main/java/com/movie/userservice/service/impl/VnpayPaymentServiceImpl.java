@@ -112,7 +112,7 @@ public class VnpayPaymentServiceImpl implements PaymentService {
     }
 
     @Override
-    public boolean verifyCallback(Map<String, String> params) {
+    public boolean verifyCallback(Map<String, String> params, PaymentTransaction transaction) {
         log.info("[VNPAY] Verifying callback parameters...");
         
         String incomingSecureHash = params.get("vnp_SecureHash");

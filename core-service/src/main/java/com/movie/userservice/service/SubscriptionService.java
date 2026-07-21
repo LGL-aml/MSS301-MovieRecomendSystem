@@ -20,6 +20,14 @@ public interface SubscriptionService {
 
     void handlePaymentCallback(PaymentCallbackRequest callback);
 
+    void handleVerifiedStripeCheckout(
+            String sessionId,
+            String orderCode,
+            String paymentStatus,
+            Long amountTotal,
+            String currency,
+            String paymentIntentId);
+
     List<PaymentHistoryResponse> getPaymentHistory(UUID userId);
 
     UserSubscriptionResponse setAutoRenew(UUID userId, boolean enabled);

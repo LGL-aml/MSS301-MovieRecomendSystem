@@ -99,9 +99,7 @@ public class StripePaymentServiceImpl implements PaymentService {
     }
 
     @Override
-    public boolean verifyCallback(Map<String, String> params) {
-        log.info("[STRIPE] Verifying callback for parameters: {}", params);
-        
+    public boolean verifyCallback(Map<String, String> params, PaymentTransaction transaction) {
         String sessionId = params.get("session_id");
         if (sessionId == null || sessionId.isEmpty()) {
             log.warn("[STRIPE] Missing session_id parameter for callback verification");
@@ -115,9 +113,11 @@ public class StripePaymentServiceImpl implements PaymentService {
             Session session = Session.retrieve(sessionId);
             String paymentStatus = session.getPaymentStatus();
             log.info("[STRIPE] Session {} payment status: {}", sessionId, paymentStatus);
-            
-            // Check if status is paid
-            return "paid".equalsIgnoreCase(paymentStatus);
+
+            return "paid".equalsIgnoreCase(paymentStatus)
+                    && transaction.getOrderCode().equals(session.getClientReferenceId())
+                    && expectedAmount(transaction) == session.getAmountTotal()
+                    && transaction.getCurrency().equalsIgnoreCase(session.getCurrency());
         } catch (Exception e) {
             log.error("[STRIPE] Failed to retrieve/verify session: {}", sessionId, e);
             return false;
@@ -127,5 +127,13 @@ public class StripePaymentServiceImpl implements PaymentService {
     @Override
     public String getPaymentMethod() {
         return "STRIPE";
+    }
+
+    private long expectedAmount(PaymentTransaction transaction) {
+        if ("VND".equalsIgnoreCase(transaction.getCurrency())
+                || "JPY".equalsIgnoreCase(transaction.getCurrency())) {
+            return transaction.getAmount().longValueExact();
+        }
+        return transaction.getAmount().movePointRight(2).longValueExact();
     }
 }

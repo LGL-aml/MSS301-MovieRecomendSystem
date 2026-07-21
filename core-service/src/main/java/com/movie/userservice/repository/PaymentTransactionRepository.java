@@ -5,6 +5,7 @@ import com.movie.userservice.enums.PaymentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -12,11 +13,16 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
+import jakarta.persistence.LockModeType;
 
 @Repository
 public interface PaymentTransactionRepository extends JpaRepository<PaymentTransaction, UUID>, JpaSpecificationExecutor<PaymentTransaction> {
 
     Optional<PaymentTransaction> findByOrderCode(String orderCode);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from PaymentTransaction t where t.orderCode = :orderCode")
+    Optional<PaymentTransaction> findByOrderCodeForUpdate(@Param("orderCode") String orderCode);
 
     org.springframework.data.domain.Page<PaymentTransaction> findAllByUserIdOrderByCreatedAtDesc(
             UUID userId, org.springframework.data.domain.Pageable pageable);
