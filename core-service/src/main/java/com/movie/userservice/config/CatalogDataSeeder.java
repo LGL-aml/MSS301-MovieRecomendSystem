@@ -8,6 +8,7 @@ import com.movie.userservice.repository.MovieCountryRepository;
 import com.movie.userservice.repository.MovieRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 
 @Component
+@ConditionalOnProperty(name = "app.catalog.seed-demo", havingValue = "true")
 @RequiredArgsConstructor
 @Slf4j
 public class CatalogDataSeeder implements CommandLineRunner {

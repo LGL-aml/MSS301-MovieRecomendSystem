@@ -6,6 +6,7 @@ import com.movie.userservice.dto.response.CatalogMoviePageResponse;
 import com.movie.userservice.dto.response.MovieSearchSuggestionResponse;
 import com.movie.userservice.dto.response.CatalogMovieResponse;
 import com.movie.userservice.dto.response.CatalogMovieTaxonomyResponse;
+import com.movie.userservice.dto.response.HomeHeroResponse;
 import com.movie.userservice.service.MovieCatalogService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -47,6 +48,17 @@ public class MovieCatalogController {
     ) {
         return ResponseEntity.ok(ApiResponse.success(
                 movieCatalogService.getLatestMovies(page, limit),
+                "Success"
+        ));
+    }
+
+    @GetMapping("/hero")
+    @Operation(summary = "Get editorially ranked movies for the home hero")
+    public ResponseEntity<ApiResponse<HomeHeroResponse>> getHeroMovies(
+            @RequestParam(defaultValue = "6") int limit
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                movieCatalogService.getHeroMovies(limit),
                 "Success"
         ));
     }

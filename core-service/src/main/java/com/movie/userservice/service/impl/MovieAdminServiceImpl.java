@@ -63,13 +63,13 @@ public class MovieAdminServiceImpl implements MovieAdminService {
                 ));
             }
             if (visible != null) {
-                predicates.add(cb.equal(root.get("visible"), visible));
+                predicates.add(cb.equal(root.get("isVisible"), visible));
             }
             if (featured != null) {
-                predicates.add(cb.equal(root.get("featured"), featured));
+                predicates.add(cb.equal(root.get("isFeatured"), featured));
             }
             if (hot != null) {
-                predicates.add(cb.equal(root.get("hot"), hot));
+                predicates.add(cb.equal(root.get("isHot"), hot));
             }
             if (year != null) {
                 predicates.add(cb.equal(root.get("releaseYear"), year));
