@@ -61,6 +61,26 @@ public class MeilisearchClient {
         }
     }
 
+    public boolean isIndexReady(long expectedDocuments) {
+        try {
+            JsonNode stats = restClient.get()
+                    .uri("/indexes/{index}/stats", index)
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (stats == null || stats.path("isIndexing").asBoolean(true)) {
+                return false;
+            }
+            long documents = stats.path("numberOfDocuments").asLong(-1L);
+            if (documents != expectedDocuments) {
+                return false;
+            }
+            return !semanticEnabled
+                    || stats.path("numberOfEmbeddedDocuments").asLong(-1L) == documents;
+        } catch (RuntimeException exception) {
+            return false;
+        }
+    }
+
     public void ensureIndexAndSettings() {
         ensureIndex();
         applySettings();

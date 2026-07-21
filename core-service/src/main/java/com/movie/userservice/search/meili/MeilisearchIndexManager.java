@@ -24,6 +24,7 @@ public class MeilisearchIndexManager implements ApplicationRunner {
     private final JdbcTemplate jdbcTemplate;
     private final MeterRegistry meterRegistry;
     private final AtomicBoolean ready = new AtomicBoolean(false);
+    private final AtomicBoolean rebuilding = new AtomicBoolean(false);
 
     @Value("${app.search.meilisearch.enabled:true}")
     private boolean enabled;
@@ -39,7 +40,13 @@ public class MeilisearchIndexManager implements ApplicationRunner {
         }
         try {
             installTransactionalOutbox();
-            rebuildFromPostgres();
+            long expectedDocuments = movieRepository.count();
+            if (client.isIndexReady(expectedDocuments)) {
+                ready.set(true);
+                log.info("Reusing ready Meilisearch movie index with {} documents", expectedDocuments);
+            } else {
+                rebuildFromPostgres();
+            }
         } catch (RuntimeException exception) {
             markUnavailable(exception);
         }
@@ -50,7 +57,7 @@ public class MeilisearchIndexManager implements ApplicationRunner {
             initialDelayString = "${app.search.meilisearch.reconcile-delay-ms:900000}")
     @Transactional(readOnly = true)
     public void reconcile() {
-        if (!enabled) {
+        if (!enabled || !rebuilding.compareAndSet(false, true)) {
             return;
         }
         try {
@@ -62,6 +69,8 @@ public class MeilisearchIndexManager implements ApplicationRunner {
             log.info("Reconciled {} movie documents into Meilisearch", movieRepository.count());
         } catch (RuntimeException exception) {
             markUnavailable(exception);
+        } finally {
+            rebuilding.set(false);
         }
     }
 
@@ -69,7 +78,7 @@ public class MeilisearchIndexManager implements ApplicationRunner {
             fixedDelayString = "${app.search.meilisearch.recovery-delay-ms:10000}",
             initialDelayString = "${app.search.meilisearch.recovery-delay-ms:10000}")
     public void recoverWhenAvailable() {
-        if (!enabled || ready.get() || !client.isHealthy()) {
+        if (!enabled || ready.get() || rebuilding.get() || !client.isHealthy()) {
             return;
         }
         log.info("Meilisearch is reachable again; rebuilding the movie index");
@@ -78,12 +87,20 @@ public class MeilisearchIndexManager implements ApplicationRunner {
 
     @Transactional(readOnly = true)
     public void rebuildFromPostgres() {
-        var documents = movieRepository.findAllSearchDocuments().stream()
-                .map(MovieSearchDocument::from)
-                .toList();
-        client.rebuild(documents);
-        ready.set(true);
-        log.info("Meilisearch movie index is ready with {} documents", documents.size());
+        if (!rebuilding.compareAndSet(false, true)) {
+            log.info("Meilisearch rebuild is already in progress; skipping duplicate request");
+            return;
+        }
+        try {
+            var documents = movieRepository.findAllSearchDocuments().stream()
+                    .map(MovieSearchDocument::from)
+                    .toList();
+            client.rebuild(documents);
+            ready.set(true);
+            log.info("Meilisearch movie index is ready with {} documents", documents.size());
+        } finally {
+            rebuilding.set(false);
+        }
     }
 
     public boolean isReady() {

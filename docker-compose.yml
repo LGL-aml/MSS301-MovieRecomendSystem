@@ -76,6 +76,7 @@ services:
   # P1 — learn-to-rank satellite. Meilisearch remains candidate generator and
   # PostgreSQL remains the source of truth/fallback.
   metarank:
+    profiles: ["p1"]
     image: metarank/metarank:0.7.9
     container_name: metarank
     restart: unless-stopped
@@ -403,12 +404,12 @@ services:
       - MEILISEARCH_RECONCILE_DELAY_MS=${MEILISEARCH_RECONCILE_DELAY_MS:-900000}
       - MEILISEARCH_RECOVERY_DELAY_MS=${MEILISEARCH_RECOVERY_DELAY_MS:-10000}
       - MEILISEARCH_OUTBOX_DELAY_MS=${MEILISEARCH_OUTBOX_DELAY_MS:-1000}
-      - SEARCH_SEMANTIC_ENABLED=${SEARCH_SEMANTIC_ENABLED:-true}
+      - SEARCH_SEMANTIC_ENABLED=${SEARCH_SEMANTIC_ENABLED:-false}
       - SEARCH_SEMANTIC_RATIO=${SEARCH_SEMANTIC_RATIO:-0.25}
       - SEARCH_SEMANTIC_EMBEDDER=${SEARCH_SEMANTIC_EMBEDDER:-movie-content}
       - SEARCH_SEMANTIC_MODEL=${SEARCH_SEMANTIC_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
       - SEARCH_SEMANTIC_REVISION=${SEARCH_SEMANTIC_REVISION:-e8f8c211226b894fcb81acc59f3b34ba3efd5f42}
-      - SEARCH_METARANK_ENABLED=${SEARCH_METARANK_ENABLED:-true}
+      - SEARCH_METARANK_ENABLED=${SEARCH_METARANK_ENABLED:-false}
       - METARANK_URL=http://metarank:8080
       - METARANK_MODEL=${METARANK_MODEL:-search}
       - METARANK_TIMEOUT_MS=${METARANK_TIMEOUT_MS:-350}

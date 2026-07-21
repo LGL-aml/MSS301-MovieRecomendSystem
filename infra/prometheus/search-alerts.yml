@@ -38,25 +38,3 @@ groups:
           severity: warning
         annotations:
           summary: Movie search p95 latency is above 500ms
-      - alert: MetarankUnavailable
-        expr: up{job="metarank"} == 0
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: Metarank is unavailable
-          description: Search remains available and preserves the Meilisearch candidate order.
-      - alert: MetarankFallbackRateHigh
-        expr: sum(rate(lauphim_search_metarank_total{outcome="fallback"}[10m])) / clamp_min(sum(rate(lauphim_search_metarank_total[10m])), 0.001) > 0.05
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: More than 5% of eligible search requests bypass Metarank
-      - alert: SearchAttributionDeliveryFailing
-        expr: sum(rate(lauphim_search_attribution_total{outcome="failed"}[10m])) > 0
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: Search ranking or interaction events are not reaching Metarank
