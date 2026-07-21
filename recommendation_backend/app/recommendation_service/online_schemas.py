@@ -14,8 +14,16 @@ class FeedbackEventType(StrEnum):
     FAVORITE = "favorite"
 
 
+class ImpressionEventType(StrEnum):
+    SERVED = "served"
+    EXPOSED = "exposed"
+
+
 class ImpressionCreate(BaseModel):
+    event_id: str | None = Field(default=None, min_length=1)
+    event_type: ImpressionEventType = ImpressionEventType.EXPOSED
     request_id: str = Field(min_length=1)
+    slate_id: str | None = None
     user_id: str | None = None
     movie_id: str = Field(min_length=1)
     rank: int = Field(ge=1)
@@ -26,7 +34,11 @@ class ImpressionCreate(BaseModel):
     model_version: str | None = None
     dataset_version: str | None = None
     graph_version: str | None = None
+    experiment_id: str | None = None
     experiment_variant: str | None = None
+    surface: str = Field(default="home", min_length=1)
+    event_schema_version: str = Field(default="v2", min_length=1)
+    viewport_ms: int | None = Field(default=None, ge=0)
     candidate_source: str = Field(min_length=1)
     reason_code: str = Field(min_length=1)
 

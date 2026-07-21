@@ -13,6 +13,7 @@ public enum ErrorCode {
     UNAUTHORIZED("Unauthorized", HttpStatus.UNAUTHORIZED),
     UNAUTHORIZED_ACCESS("Unauthorized access", HttpStatus.FORBIDDEN),
     INTERNAL_SERVER_ERROR("Internal server error", HttpStatus.INTERNAL_SERVER_ERROR),
+    RECOMMENDATION_SERVICE_UNAVAILABLE("Recommendation service unavailable", HttpStatus.BAD_GATEWAY),
     MOVIE_NOT_FOUND("Movie not found", HttpStatus.NOT_FOUND),
     WATCHLIST_NOT_FOUND("Movie not in watchlist", HttpStatus.NOT_FOUND),
     WATCHLIST_ALREADY_EXISTS("Movie already in watchlist", HttpStatus.CONFLICT),

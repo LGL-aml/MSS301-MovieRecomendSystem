@@ -71,6 +71,33 @@
       "title": "Feedback events by type",
       "type": "timeseries",
       "targets": [{"expr": "sum(rate(recommendation_feedback_event_total[5m])) by (event_type)"}]
+    },
+    {
+      "title": "Delivery telemetry: served vs exposed",
+      "type": "timeseries",
+      "targets": [{"expr": "sum(rate(recommendation_delivery_event_total[5m])) by (event_type)"}]
+    },
+    {
+      "title": "Exposure delivery ratio",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum(rate(recommendation_delivery_event_total{event_type=\"exposed\"}[5m])) / clamp_min(sum(rate(recommendation_delivery_event_total{event_type=\"served\"}[5m])), 0.001)"
+        }
+      ]
+    },
+    {
+      "title": "Telemetry drops and duplicates",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "sum(rate(recommendation_telemetry_drop_total[5m])) by (event_type)"},
+        {"expr": "sum(rate(recommendation_telemetry_duplicate_total[5m])) by (event_type)"}
+      ]
+    },
+    {
+      "title": "Active model ready",
+      "type": "stat",
+      "targets": [{"expr": "recommendation_model_ready"}]
     }
   ]
 }

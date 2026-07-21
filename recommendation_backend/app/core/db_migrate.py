@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import logging
 
-from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, text
 
+from alembic import command
 from app.core.database import engine
 
 logger = logging.getLogger(__name__)

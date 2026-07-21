@@ -2,6 +2,8 @@ package com.movie.userservice.service.impl;
 
 import com.movie.userservice.dto.response.PaymentInitResponse;
 import com.movie.userservice.entity.PaymentTransaction;
+import com.movie.userservice.exception.AppException;
+import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.service.PaymentService;
 import com.stripe.Stripe;
 import com.stripe.model.checkout.Session;
@@ -27,6 +29,11 @@ public class StripePaymentServiceImpl implements PaymentService {
     public PaymentInitResponse createPayment(PaymentTransaction transaction) {
         log.info("[STRIPE] Creating checkout session for order: {}, amount: {} {}",
                 transaction.getOrderCode(), transaction.getAmount(), transaction.getCurrency());
+
+        if (secretKey == null || secretKey.isBlank()) {
+            throw new AppException(ErrorCode.PAYMENT_FAILED,
+                    "Stripe chưa được cấu hình (STRIPE_SECRET_KEY trống). Dùng MOCK trên môi trường local.");
+        }
 
         // Set Stripe API Key
         Stripe.apiKey = secretKey;
@@ -82,9 +89,12 @@ public class StripePaymentServiceImpl implements PaymentService {
                     .message("Stripe payment checkout session created successfully")
                     .build();
 
+        } catch (AppException e) {
+            throw e;
         } catch (Exception e) {
             log.error("[STRIPE] Failed to create checkout session for order: {}", transaction.getOrderCode(), e);
-            throw new RuntimeException("Failed to initiate Stripe payment", e);
+            throw new AppException(ErrorCode.PAYMENT_FAILED,
+                    "Không khởi tạo được thanh toán Stripe: " + e.getMessage());
         }
     }
 

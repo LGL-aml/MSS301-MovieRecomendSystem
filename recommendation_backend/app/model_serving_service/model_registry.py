@@ -7,7 +7,8 @@ from pathlib import Path
 import numpy as np
 
 from app.core.config import get_settings
-from app.core.metrics import recommendation_model_trained_timestamp
+from app.core.metrics import recommendation_model_ready, recommendation_model_trained_timestamp
+from app.model_serving_service.artifact_safety import validate_artifact_safety
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,7 @@ class ModelRegistry:
             manifest = _read_json(root / "manifest.json")
             user_mapping = _read_json(root / "user_mapping.json")
             movie_mapping = _read_json(root / "movie_mapping.json")
+            validate_artifact_safety(manifest, user_mapping, movie_mapping, settings)
             user_embeddings = np.load(root / "user_embeddings.npy")
             movie_embeddings = np.load(root / "movie_embeddings.npy")
 
@@ -67,9 +69,11 @@ class ModelRegistry:
                 trained_at=str(trained_at) if trained_at else None,
             )
             recommendation_model_trained_timestamp.set(_to_unix_timestamp(trained_at))
+            recommendation_model_ready.set(1)
         except (FileNotFoundError, ValueError, OSError) as exc:
             logger.warning("Failed to load model artifact from %s: %s", root, exc)
             self._model = None
+            recommendation_model_ready.set(0)
             raise
         return self._model
 

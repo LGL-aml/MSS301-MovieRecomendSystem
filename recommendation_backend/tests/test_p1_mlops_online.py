@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import get_settings
 from app.model_serving_service.model_registry import ModelRegistry
-from app.model_serving_service.models import ModelVersion
+from app.model_serving_service.models import ModelOperationAudit, ModelVersion
 from app.model_serving_service.registry_cli import promote_model, rollback_model
 from app.recommendation_service.cache import recommendation_cache
 from app.recommendation_service.online_models import (
@@ -34,6 +34,7 @@ def p1_session():
     engine = create_engine("sqlite+pysqlite:///:memory:")
     for table in [
         ModelVersion.__table__,
+        ModelOperationAudit.__table__,
         RecommendationImpression.__table__,
         RecommendationFeedbackEvent.__table__,
         RecommendationEvent.__table__,
@@ -73,6 +74,9 @@ def test_promote_candidate_to_active(tmp_path, monkeypatch, p1_session) -> None:
 
     assert result["promoted"] == "model1"
     assert (tmp_path / "models" / "lightgcn" / "active" / "manifest.json").exists()
+    audit = p1_session.scalar(select(ModelOperationAudit))
+    assert audit.action == "promote"
+    assert audit.to_model_version == "model1"
 
 
 def test_promote_rejects_missing_artifact(tmp_path, monkeypatch, p1_session) -> None:
@@ -96,6 +100,36 @@ def test_promote_rejects_bad_metrics(tmp_path, monkeypatch, p1_session) -> None:
         promote_model("bad", db=p1_session)
 
 
+def test_force_promote_cannot_bypass_production_artifact_safety(
+    tmp_path, monkeypatch, p1_session
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "artifacts_dir", tmp_path)
+    monkeypatch.setattr(settings, "app_env", "production")
+    _write_artifact(tmp_path, "toy")
+
+    with pytest.raises(ValueError, match="Production artifact safety gate failed"):
+        promote_model("toy", db=p1_session, skip_metric_gate=True)
+
+
+def test_production_artifact_safety_rejects_seed_users(monkeypatch) -> None:
+    from app.model_serving_service.artifact_safety import validate_artifact_safety
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "promotion_min_interactions", 1)
+    monkeypatch.setattr(settings, "promotion_min_users", 1)
+    monkeypatch.setattr(settings, "promotion_min_movies", 1)
+
+    with pytest.raises(ValueError, match="synthetic"):
+        validate_artifact_safety(
+            {"num_interactions": 1},
+            {"seed-user-1": 0},
+            {"m1": 0},
+            settings,
+        )
+
+
 def test_rollback_restores_previous_active_model(tmp_path, monkeypatch, p1_session) -> None:
     settings = get_settings()
     monkeypatch.setattr(settings, "artifacts_dir", tmp_path)
@@ -107,6 +141,10 @@ def test_rollback_restores_previous_active_model(tmp_path, monkeypatch, p1_sessi
     result = rollback_model(db=p1_session)
 
     assert result["rolled_back_to"] == "model1"
+    audits = p1_session.scalars(
+        select(ModelOperationAudit).order_by(ModelOperationAudit.created_at)
+    ).all()
+    assert [audit.action for audit in audits] == ["promote", "promote", "rollback"]
 
 
 def test_serving_uses_active_model_version(tmp_path) -> None:
@@ -147,7 +185,11 @@ def test_impression_logged_for_recommendation_response(p1_session) -> None:
     stored = log_impressions_for_response(p1_session, response)
 
     assert stored == 1
+    assert log_impressions_for_response(p1_session, response) == 0
     assert p1_session.scalar(select(func.count()).select_from(RecommendationImpression)) == 1
+    row = p1_session.scalar(select(RecommendationImpression))
+    assert row.event_type == "served"
+    assert row.event_id == "served:req1:m1:1"
 
 
 def test_feedback_event_deduplicates_by_event_id(p1_session) -> None:
@@ -314,8 +356,8 @@ def test_home_logs_impressions_side_effect(monkeypatch, p1_session) -> None:
 
 
 def test_similar_uses_movie_embeddings_when_loaded(monkeypatch) -> None:
-    from app.recommendation_service import service as recommendation_service
     from app.model_serving_service.model_registry import model_registry
+    from app.recommendation_service import service as recommendation_service
     from app.shared.schemas import MovieMetadata
 
     embeddings = np.array(
@@ -490,8 +532,13 @@ def test_blocked_movie_ids_include_dislike(p1_session) -> None:
 
 
 def test_business_kpi_counts_funnel(p1_session) -> None:
-    from app.recommendation_service.online_repository import business_kpi
-    from app.recommendation_service.online_schemas import FeedbackCreate, FeedbackEventType
+    from app.recommendation_service.online_repository import business_kpi, log_impressions
+    from app.recommendation_service.online_schemas import (
+        FeedbackCreate,
+        FeedbackEventType,
+        ImpressionCreate,
+        ImpressionEventType,
+    )
 
     log_impressions_for_response(
         p1_session,
@@ -506,6 +553,22 @@ def test_business_kpi_counts_funnel(p1_session) -> None:
             },
         ),
     )
+    log_impressions(
+        p1_session,
+        [
+            ImpressionCreate(
+                event_id="exposed:req-kpi:m1:1",
+                event_type=ImpressionEventType.EXPOSED,
+                request_id="req-kpi",
+                user_id="u1",
+                movie_id="m1",
+                rank=1,
+                score=1,
+                candidate_source="lightgcn",
+                reason_code="model",
+            )
+        ],
+    )
     log_feedback_event(
         p1_session,
         FeedbackCreate(
@@ -518,6 +581,8 @@ def test_business_kpi_counts_funnel(p1_session) -> None:
     )
 
     kpi = business_kpi(p1_session, window_days=7)
+    assert kpi["served"] >= 1
+    assert kpi["exposed"] >= 1
     assert kpi["impressions"] >= 1
     assert kpi["clicks"] >= 1
     assert kpi["ctr"] > 0

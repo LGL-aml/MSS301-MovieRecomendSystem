@@ -418,6 +418,7 @@ services:
     container_name: recommendation-service
     restart: unless-stopped
     environment:
+      - APP_ENV=${APP_ENV:-production}
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/movie_recommendation_db
       - REDIS_URL=redis://redis:6379/0
       - RECOMMENDER_CACHE_BACKEND=redis
@@ -425,6 +426,10 @@ services:
       - RECOMMENDER_AUTH_ENABLED=${RECOMMENDER_AUTH_ENABLED:-false}
       - RECOMMENDER_API_TOKEN=${RECOMMENDER_API_TOKEN:-}
       - RECO_AUTOLOAD_MODEL=${RECO_AUTOLOAD_MODEL:-true}
+      - PROMOTION_MIN_INTERACTIONS=${PROMOTION_MIN_INTERACTIONS:-1000}
+      - PROMOTION_MIN_USERS=${PROMOTION_MIN_USERS:-100}
+      - PROMOTION_MIN_MOVIES=${PROMOTION_MIN_MOVIES:-100}
+      - PROMOTION_REJECT_SYNTHETIC_USERS=${PROMOTION_REJECT_SYNTHETIC_USERS:-true}
     ports:
       - "127.0.0.1:${RECOMMENDATION_SERVICE_PORT:-8000}:8000"
     volumes:
@@ -453,10 +458,15 @@ services:
     image: mss301/recommendation-service:latest
     container_name: reco-train
     environment:
+      - APP_ENV=${APP_ENV:-production}
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/movie_recommendation_db
       - LIGHTGCN_EPOCHS=${LIGHTGCN_EPOCHS:-15}
       - RECO_FORCE_PROMOTE=${RECO_FORCE_PROMOTE:-false}
       - RECO_RELOAD_URL=http://recommendation-service:8000/model/reload
+      - PROMOTION_MIN_INTERACTIONS=${PROMOTION_MIN_INTERACTIONS:-1000}
+      - PROMOTION_MIN_USERS=${PROMOTION_MIN_USERS:-100}
+      - PROMOTION_MIN_MOVIES=${PROMOTION_MIN_MOVIES:-100}
+      - PROMOTION_REJECT_SYNTHETIC_USERS=${PROMOTION_REJECT_SYNTHETIC_USERS:-true}
     volumes:
       - ./recommendation_backend/artifacts:/app/artifacts
     depends_on:
@@ -478,11 +488,16 @@ services:
     image: mss301/recommendation-service:latest
     container_name: reco-cron
     environment:
+      - APP_ENV=${APP_ENV:-production}
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/movie_recommendation_db
       - LIGHTGCN_EPOCHS=${LIGHTGCN_EPOCHS:-15}
       - RECO_FORCE_PROMOTE=${RECO_FORCE_PROMOTE:-false}
       - RECO_RELOAD_URL=http://recommendation-service:8000/model/reload
       - RECO_RETRAIN_INTERVAL_SECONDS=${RECO_RETRAIN_INTERVAL_SECONDS:-604800}
+      - PROMOTION_MIN_INTERACTIONS=${PROMOTION_MIN_INTERACTIONS:-1000}
+      - PROMOTION_MIN_USERS=${PROMOTION_MIN_USERS:-100}
+      - PROMOTION_MIN_MOVIES=${PROMOTION_MIN_MOVIES:-100}
+      - PROMOTION_REJECT_SYNTHETIC_USERS=${PROMOTION_REJECT_SYNTHETIC_USERS:-true}
     volumes:
       - ./recommendation_backend/artifacts:/app/artifacts
     depends_on:
