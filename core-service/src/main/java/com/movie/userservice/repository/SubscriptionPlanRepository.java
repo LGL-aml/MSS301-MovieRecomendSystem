@@ -13,5 +13,9 @@ public interface SubscriptionPlanRepository extends JpaRepository<SubscriptionPl
 
     List<SubscriptionPlan> findAllByIsActiveTrueOrderByDisplayOrderAsc();
 
+    List<SubscriptionPlan> findAllByOrderByDisplayOrderAsc();
+
     Optional<SubscriptionPlan> findBySlug(String slug);
+
+    boolean existsBySlugAndIdNot(String slug, UUID id);
 }
