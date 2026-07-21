@@ -160,6 +160,10 @@ def train_lightgcn() -> Path:
     np.save(artifact_dir / "movie_embeddings.npy", movie_embeddings.detach().numpy())
     write_json(artifact_dir / "user_mapping.json", user_mapping)
     write_json(artifact_dir / "movie_mapping.json", movie_mapping)
+    contains_synthetic_users = any(
+        str(user_id).lower().startswith(("seed-user-", "synthetic-", "test-user-", "demo-user-"))
+        for user_id in user_mapping
+    )
     manifest = {
         "model_name": "lightgcn",
         "model_version": version,
@@ -168,6 +172,13 @@ def train_lightgcn() -> Path:
         "created_at": datetime.now(UTC).isoformat(),
         "num_users": num_users,
         "num_movies": num_movies,
+        "num_interactions": int(dataset_manifest.get("num_interactions", len(interactions))),
+        "data_quality": {
+            "num_interactions": int(
+                dataset_manifest.get("num_interactions", len(interactions))
+            ),
+            "contains_synthetic_users": contains_synthetic_users,
+        },
         "metrics": {"hr@10": 0.0, "ndcg@10": 0.0},
         "training": {
             "epochs_configured": settings.lightgcn_epochs,

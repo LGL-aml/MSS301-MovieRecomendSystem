@@ -30,6 +30,9 @@ public interface MovieRepository extends JpaRepository<Movie, UUID>, JpaSpecific
     Page<Movie> findByCategoriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(String categorySlug, Pageable pageable);
 
     @EntityGraph(attributePaths = {"categories", "countries"})
+    Page<Movie> findByCategoriesSlugInAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(Collection<String> categorySlugs, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
     Optional<Movie> findBySlug(String slug);
 
     boolean existsBySlug(String slug);

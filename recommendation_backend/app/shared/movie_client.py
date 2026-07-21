@@ -1,6 +1,7 @@
 import logging
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -27,12 +28,17 @@ class PhimApiClient:
         return self._cached(f"detail:{slug}", lambda: self._movie_detail_uncached(slug))
 
     def movie_details(self, slugs: Iterable[str]) -> dict[str, MovieMetadata]:
-        movies: dict[str, MovieMetadata] = {}
-        for slug in slugs:
-            movie = self.movie_detail(slug)
-            if movie:
-                movies[slug] = movie
-        return movies
+        unique_slugs = list(dict.fromkeys(slugs))
+        if not unique_slugs:
+            return {}
+        workers = min(8, len(unique_slugs))
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            details = executor.map(self.movie_detail, unique_slugs)
+        return {
+            slug: movie
+            for slug, movie in zip(unique_slugs, details, strict=False)
+            if movie is not None
+        }
 
     def _latest_movies_uncached(self, limit: int = 20, page: int = 1) -> list[MovieMetadata]:
         data = self._get("/danh-sach/phim-moi-cap-nhat-v2", params={"page": page})

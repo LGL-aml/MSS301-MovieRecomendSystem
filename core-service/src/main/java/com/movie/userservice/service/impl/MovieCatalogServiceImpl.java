@@ -113,10 +113,14 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
     @Override
     public CatalogMoviePageResponse getMoviesByCategory(String categorySlug, int page, int limit) {
-        MovieCategory category = movieCategoryRepository.findBySlug(categorySlug)
+        List<String> categorySlugs = expandCategoryAliases(categorySlug);
+        MovieCategory category = categorySlugs.stream()
+                .map(movieCategoryRepository::findBySlug)
+                .flatMap(java.util.Optional::stream)
+                .findFirst()
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
-        Page<Movie> movies = movieRepository.findByCategoriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
-                categorySlug,
+        Page<Movie> movies = movieRepository.findByCategoriesSlugInAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
+                categorySlugs,
                 pageRequest(page, limit)
         );
         return new CatalogMoviePageResponse(
@@ -127,8 +131,9 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     }
 
     @Override
-    public CatalogMoviePageResponse searchMovies(String keyword, String category, String country, Integer year, String lang, int page, int limit, String sortField, String sortType) {
+    public CatalogMoviePageResponse searchMovies(String keyword, String category, String country, Integer year, String lang, String type, int page, int limit, String sortField, String sortType) {
         String normalizedKeyword = keyword == null ? "" : keyword.trim();
+        String tmdbTypeFilter = mapToTmdbType(type);
 
         Specification<Movie> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -143,6 +148,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 Predicate originNameMatch = cb.like(cb.lower(root.get("originName")), likeKw);
                 Predicate localTitleMatch = cb.like(cb.lower(root.get("localTitle")), likeKw);
                 Predicate contentMatch = cb.like(cb.lower(cb.coalesce(root.get("content"), "")), likeKw);
+                Predicate actorMatch = cb.like(cb.lower(cb.coalesce(root.get("actor"), "")), likeKw);
+                Predicate directorMatch = cb.like(cb.lower(cb.coalesce(root.get("director"), "")), likeKw);
                 
                 // Join categories and countries for keyword search if needed
                 // Note: to avoid multiple joins affecting pagination, we can use subqueries
@@ -158,13 +165,14 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 countrySubquery.select(cb.literal(1))
                                .where(cb.equal(countryRoot, root), cb.like(cb.lower(countryJoin.get("name")), likeKw));
 
-                predicates.add(cb.or(nameMatch, originNameMatch, localTitleMatch, contentMatch, cb.exists(catSubquery), cb.exists(countrySubquery)));
+                predicates.add(cb.or(nameMatch, originNameMatch, localTitleMatch, contentMatch, actorMatch, directorMatch, cb.exists(catSubquery), cb.exists(countrySubquery)));
             }
 
-            // Category filter
+            // Category filter (anime ↔ hoat-hinh share the same catalog bucket)
             if (category != null && !category.isEmpty()) {
                 Join<Movie, MovieCategory> categoryJoin = root.join("categories", JoinType.INNER);
-                predicates.add(cb.equal(categoryJoin.get("slug"), category));
+                List<String> categorySlugs = expandCategoryAliases(category);
+                predicates.add(categoryJoin.get("slug").in(categorySlugs));
             }
 
             // Country filter
@@ -181,6 +189,11 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
             // Lang filter
             if (lang != null && !lang.isEmpty()) {
                 predicates.add(cb.equal(cb.lower(root.get("lang")), lang.toLowerCase()));
+            }
+
+            // Type filter (single vs series) mapped onto tmdbType (movie/tv)
+            if (tmdbTypeFilter != null) {
+                predicates.add(cb.equal(cb.lower(root.get("tmdbType")), tmdbTypeFilter));
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));
@@ -480,5 +493,40 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "")
                 .trim();
+    }
+
+    /**
+     * Map a frontend "list type" (phim-le / phim-bo / tv-shows / single / series)
+     * onto the stored {@code tmdbType} value ("movie" / "tv"). Returns null when no
+     * type filter should be applied (e.g. unknown or category-style slugs).
+     */
+    private String mapToTmdbType(String type) {
+        if (type == null || type.isBlank()) {
+            return null;
+        }
+        return switch (type.trim().toLowerCase(Locale.ROOT)) {
+            case "single", "movie", "phim-le", "phimle" -> "movie";
+            case "series", "tv", "phim-bo", "phimbo", "tv-shows", "tvshows" -> "tv";
+            default -> null;
+        };
+    }
+
+    /** Local seed uses "anime"; KKPhim historically uses "hoat-hinh". Treat both as one bucket. */
+    private List<String> expandCategoryAliases(String categorySlug) {
+        if (categorySlug == null || categorySlug.isBlank()) {
+            return List.of();
+        }
+        String normalized = categorySlug.trim().toLowerCase(Locale.ROOT);
+        if ("anime".equals(normalized) || "hoat-hinh".equals(normalized)) {
+            return List.of("anime", "hoat-hinh");
+        }
+        return List.of(normalized);
+    }
+
+    @Override
+    public List<CatalogMovieTaxonomyResponse> getCountries() {
+        return movieCountryRepository.findAllByOrderByNameAsc().stream()
+                .map(this::toTaxonomyResponse)
+                .toList();
     }
 }

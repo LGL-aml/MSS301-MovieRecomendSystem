@@ -11,6 +11,7 @@ from app.core.metrics import (
     recommendation_fallback_total,
     recommendation_filter_drop_total,
     recommendation_graph_latency_seconds,
+    recommendation_telemetry_drop_total,
 )
 from app.event_service.repository import (
     count_positive_events,
@@ -19,6 +20,7 @@ from app.event_service.repository import (
     get_user_history,
 )
 from app.knowledge_graph.graph_reranker import apply_graph_rag_rerank
+from app.model_serving_service.model_registry import model_registry
 from app.model_serving_service.service import score_candidates
 from app.recommendation_service.cache import recommendation_cache, recommendation_cache_key
 from app.recommendation_service.candidate_generators import (
@@ -35,7 +37,6 @@ from app.recommendation_service.online_repository import (
 )
 from app.recommendation_service.reranker import apply_exploration, diversity_rerank, sort_and_limit
 from app.recommendation_service.trace import create_trace
-from app.model_serving_service.model_registry import model_registry
 from app.shared.movie_client import PhimApiClient
 from app.shared.schemas import MovieMetadata, RecommendationItem, RecommendationResponse
 
@@ -48,6 +49,9 @@ def _safe_log_impressions(db: Session | None, response: RecommendationResponse) 
     try:
         log_impressions_for_response(db, response)
     except Exception as exc:
+        recommendation_telemetry_drop_total.labels(event_type="served").inc(
+            len(response.items)
+        )
         logger.warning("Failed to log recommendation impressions: %s", exc)
 
 
@@ -59,6 +63,9 @@ def home_recommendations(
 ) -> RecommendationResponse:
     settings = get_settings()
     trace = create_trace(user_id=user_id, request_id=request_id)
+    trace.experiment_id = (
+        settings.reco_experiment_name if settings.reco_experiment_enabled else None
+    )
     trace.experiment_variant = assign_variant(user_id)
     user_event_version = recommendation_cache.get_user_event_version_sync(user_id)
     cache_key = recommendation_cache_key(
@@ -145,19 +152,21 @@ def home_recommendations(
         ["content_based_history", "covisitation", "trending", "latest"]
     )
     candidate_ids = [movie.movie_id for movie in candidates]
-    model_items = score_candidates(user_id, candidate_ids)
+    enrichment_limit = min(max(limit * 5, 50), 250)
+    model_items = score_candidates(user_id, candidate_ids, limit=enrichment_limit)
     model = model_registry.model
     if model and user_id in model.user_mapping:
         # Always score the in-model catalog for warm users so warm path
         # does not depend on PhimAPI ID overlap with the trained movie set.
         catalog_ids = list(model.movie_mapping.keys())
-        catalog_items = score_candidates(user_id, catalog_ids)
+        catalog_items = score_candidates(user_id, catalog_ids, limit=enrichment_limit)
         by_id = {item.movie_id: item for item in model_items}
         for item in catalog_items:
             existing = by_id.get(item.movie_id)
             if existing is None or item.score > existing.score:
                 by_id[item.movie_id] = item
         model_items = sorted(by_id.values(), key=lambda item: item.score, reverse=True)
+        model_items = model_items[:enrichment_limit]
         if catalog_items and "model_catalog" not in trace.candidate_sources:
             trace.candidate_sources.append("model_catalog")
     if model_items:
@@ -290,6 +299,7 @@ def rerank(
     trace = create_trace(user_id=user_id, request_id=request_id, route_type="rerank")
     trace.candidate_sources.append("lightgcn")
     model_items = score_candidates(user_id, candidate_movie_ids)
+    model_items = model_items[: min(max(limit * 3, limit), 100)]
     if model_items:
         enriched = _enrich_model_items(model_items)
         trace.num_candidates_before_filter = len(enriched)

@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     # combat feedback-loop bias. Applies to the "explore" variant only when
     # the experiment is enabled, otherwise to all users. 0 disables.
     reco_exploration_epsilon: float = 0.1
+    # Experiment decision guardrails. P1 reports recommendations only; it
+    # never auto-promotes a variant without an operator decision.
+    reco_experiment_min_exposures_per_variant: int = 1000
+    reco_experiment_ctr_guardrail_relative_drop: float = 0.1
+    reco_experiment_dislike_guardrail_absolute_increase: float = 0.02
     # Impression fatigue: hide items shown >= threshold times within the
     # window without any click/play from that user (0 disables).
     reco_fatigue_impressions_threshold: int = 6
@@ -47,6 +52,15 @@ class Settings(BaseSettings):
     dataset_min_interactions: int = 10
     dataset_min_users: int = 2
     dataset_min_movies: int = 2
+    # Non-bypassable production model gate. Metric overrides may never promote
+    # a toy or seeded artifact into serving.
+    promotion_min_interactions: int = 1000
+    promotion_min_users: int = 100
+    promotion_min_movies: int = 100
+    promotion_reject_synthetic_users: bool = True
+    telemetry_delivery_warning_rate: float = 0.2
+    telemetry_orphan_feedback_warning_rate: float = 0.01
+    telemetry_stale_minutes: int = 60
     recommender_auth_enabled: bool = False
     recommender_api_token: str = "change-me"
     recommender_rate_limit_enabled: bool = True
