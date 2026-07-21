@@ -10,6 +10,8 @@ import com.movie.userservice.dto.response.CatalogPaginationResponse;
 import com.movie.userservice.dto.response.CatalogServerResponse;
 import com.movie.userservice.dto.response.CatalogEpisodeResponse;
 import com.movie.userservice.dto.response.MovieSearchSuggestionResponse;
+import com.movie.userservice.dto.response.HomeHeroItemResponse;
+import com.movie.userservice.dto.response.HomeHeroResponse;
 import com.movie.userservice.entity.Episode;
 import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.MovieCategory;
@@ -32,6 +34,8 @@ import com.movie.userservice.search.metarank.MetarankClient.Candidate;
 import com.movie.userservice.service.ApiSyncService;
 import com.movie.userservice.service.ContentAccessService;
 import com.movie.userservice.service.MovieCatalogService;
+import com.movie.userservice.service.RecommendationTrendingClient;
+import com.movie.userservice.service.RecommendationTrendingClient.TrendingSignal;
 import com.movie.userservice.service.StreamTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,10 +46,13 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 
 import java.text.Normalizer;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -80,6 +87,13 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     private final MovieSearchRepository movieSearchRepository;
     private final MeilisearchSearchRepository meilisearchSearchRepository;
     private final MetarankClient metarankClient;
+    private final RecommendationTrendingClient recommendationTrendingClient;
+
+    @Value("${app.home.hero.editorial-slots:2}")
+    private int heroEditorialSlots;
+
+    @Value("${app.home.trending-window-days:7}")
+    private int trendingWindowDays;
 
     @Override
     public CatalogMoviePageResponse getAllMovies(int page, int limit) {
@@ -102,12 +116,81 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     }
 
     @Override
-    public CatalogMovieListResponse getTrendingMovies(int limit) {
-        Page<Movie> movies = movieRepository.findAllByIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(pageRequest(1, limit));
-        return new CatalogMovieListResponse(
-                "Phim noi bat",
-                movies.getContent().stream().map(this::toMovieResponse).toList()
+    public HomeHeroResponse getHeroMovies(int limit) {
+        int normalizedLimit = Math.min(Math.max(limit, 1), 10);
+        LinkedHashMap<String, HomePlacement> placements = new LinkedHashMap<>();
+
+        int editorialLimit = Math.min(Math.max(heroEditorialSlots, 0), normalizedLimit);
+        movieRepository.findAllByIsFeaturedTrueAndIsVisibleTrueOrderByDisplayOrderDescPopularityScoreDesc(
+                        pageRequest(1, Math.max(editorialLimit, 1)))
+                .getContent().stream()
+                .limit(editorialLimit)
+                .forEach(movie -> placements.put(movie.getSlug(), new HomePlacement(movie, "editorial", null)));
+
+        List<TrendingSignal> signals = recommendationTrendingClient.getSignals(normalizedLimit * 4, trendingWindowDays);
+        Map<String, Movie> trendingMovies = moviesBySlug(signals.stream().map(TrendingSignal::movieId).toList());
+        for (TrendingSignal signal : signals) {
+            Movie movie = trendingMovies.get(signal.movieId());
+            if (movie != null && placements.size() < normalizedLimit) {
+                placements.putIfAbsent(movie.getSlug(), new HomePlacement(movie, "behavioral_trending", signal.score()));
+            }
+        }
+
+        if (placements.size() < normalizedLimit) {
+            movieRepository.findAllByIsHotTrueAndIsVisibleTrueOrderByDisplayOrderDescPopularityScoreDesc(
+                            pageRequest(1, normalizedLimit))
+                    .forEach(movie -> placements.putIfAbsent(movie.getSlug(), new HomePlacement(movie, "catalog_hot", null)));
+        }
+        if (placements.size() < normalizedLimit) {
+            movieRepository.findAllByIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
+                            pageRequest(1, normalizedLimit * 2))
+                    .forEach(movie -> placements.putIfAbsent(movie.getSlug(), new HomePlacement(movie, "catalog_fallback", null)));
+        }
+
+        List<HomeHeroItemResponse> items = new ArrayList<>();
+        int position = 1;
+        for (HomePlacement placement : placements.values()) {
+            if (items.size() >= normalizedLimit) break;
+            items.add(new HomeHeroItemResponse(
+                    toMovieResponse(placement.movie()), placement.source(), placement.trendScore(), position++));
+        }
+        return new HomeHeroResponse(
+                "Phim đáng chú ý",
+                "editorial_then_behavioral_trending_then_catalog_fallback",
+                trendingWindowDays,
+                Instant.now(),
+                items
         );
+    }
+
+    @Override
+    public CatalogMovieListResponse getTrendingMovies(int limit) {
+        int normalizedLimit = Math.min(Math.max(limit, 1), 48);
+        LinkedHashMap<String, Movie> ranked = new LinkedHashMap<>();
+        List<TrendingSignal> signals = recommendationTrendingClient.getSignals(normalizedLimit * 3, trendingWindowDays);
+        Map<String, Movie> bySlug = moviesBySlug(signals.stream().map(TrendingSignal::movieId).toList());
+        signals.forEach(signal -> {
+            Movie movie = bySlug.get(signal.movieId());
+            if (movie != null) ranked.putIfAbsent(movie.getSlug(), movie);
+        });
+        if (ranked.size() < normalizedLimit) {
+            movieRepository.findAllByIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
+                            pageRequest(1, normalizedLimit * 2))
+                    .forEach(movie -> ranked.putIfAbsent(movie.getSlug(), movie));
+        }
+        return new CatalogMovieListResponse(
+                "Thịnh hành trong " + trendingWindowDays + " ngày",
+                ranked.values().stream().limit(normalizedLimit).map(this::toMovieResponse).toList()
+        );
+    }
+
+    private Map<String, Movie> moviesBySlug(List<String> slugs) {
+        if (slugs.isEmpty()) return Map.of();
+        return movieRepository.findAllBySlugInAndIsVisibleTrue(slugs).stream()
+                .collect(Collectors.toMap(Movie::getSlug, movie -> movie, (left, right) -> left));
+    }
+
+    private record HomePlacement(Movie movie, String source, Double trendScore) {
     }
 
     @Override
@@ -243,8 +326,18 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         
         Sort.Direction direction = "asc".equalsIgnoreCase(sortType) ? Sort.Direction.ASC : Sort.Direction.DESC;
         Sort sort = Sort.by(direction, entitySortField);
-        if ("updatedAt".equals(entitySortField)) {
-             sort = sort.and(Sort.by(Sort.Direction.DESC, "releaseRank"));
+        if ("releaseYear".equals(entitySortField)) {
+            // A year alone contains many ties. Prefer the latest catalog update,
+            // then keep a deterministic rank/id order across page refreshes.
+            // Spring Data Criteria does not support Sort.NullHandling here.
+            sort = sort
+                    .and(Sort.by(Sort.Direction.DESC, "updatedAt"))
+                    .and(Sort.by(Sort.Direction.DESC, "releaseRank"))
+                    .and(Sort.by(Sort.Direction.ASC, "id"));
+        } else if ("updatedAt".equals(entitySortField)) {
+            sort = sort
+                    .and(Sort.by(Sort.Direction.DESC, "releaseRank"))
+                    .and(Sort.by(Sort.Direction.ASC, "id"));
         }
 
         Pageable pageable = PageRequest.of(Math.max(1, page) - 1, Math.min(Math.max(limit, 1), 48), sort);
@@ -603,6 +696,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 movie.getTime(),
                 categories,
                 countries,
+                splitCreditNames(movie.getActor()),
+                splitCreditNames(movie.getDirector()),
                 new CatalogMovieTmdbResponse(
                         movie.getTmdbType(),
                         movie.getTmdbVoteAverage(),
@@ -617,6 +712,17 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 requiresSubscription,
                 userHasAccess
         );
+    }
+
+    private List<String> splitCreditNames(String names) {
+        if (names == null || names.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(names.split(","))
+                .map(String::trim)
+                .filter(name -> !name.isBlank())
+                .distinct()
+                .toList();
     }
 
     /**

@@ -544,6 +544,8 @@ def test_similar_cached_on_second_call(monkeypatch) -> None:
 
     assert first.items
     assert second.trace.get("cache_hit") is True
+    assert second.trace["candidate_sources"] == first.trace["candidate_sources"]
+    assert second.trace["request_id"] != first.trace["request_id"]
     assert calls["details"] == 1
     recommendation_cache.memory_backend._items.clear()
 

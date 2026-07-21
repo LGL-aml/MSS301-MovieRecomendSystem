@@ -16,10 +16,8 @@ This is intentionally inside `core-service` for P0: all catalog writes already t
 2. `is_visible=true` is mandatory; category, country, year, language and type are filterable.
 3. Results below ranking score `0.20` are rejected to prevent unrelated fuzzy matches.
 4. If Meilisearch is disabled, not ready or returns an error, the same query runs against PostgreSQL FTS/trigram.
-5. Full search (not autocomplete) blends lexical and semantic scores with the pinned multilingual MiniLM embedder.
-6. Core-service rehydrates candidates from PostgreSQL. Metarank reranks relevance searches only; an explicit year/popularity/update sort is never overridden.
-7. Every result page receives an immutable `searchRequestId`. Click/play events preserve the same movie slug, request ID, query, position and search session so Metarank can join outcomes to impressions.
-8. Any Meilisearch or Metarank failure is fail-open: PostgreSQL retrieves candidates and/or the original candidate order is preserved.
+5. P0 serves lexical results only. P1 Metarank and P2 semantic retrieval remain compiled but disabled behind feature flags.
+6. Any Meilisearch failure is fail-open: PostgreSQL retrieves candidates.
 
 ## Operations
 
@@ -27,7 +25,6 @@ Start or rebuild:
 
 ```bash
 docker compose up -d meilisearch kafka-init
-docker compose up -d metarank
 docker compose build core-service
 docker compose up -d core-service
 ```
@@ -44,9 +41,9 @@ The core service retries recovery every 10 seconds. Do not delete the PostgreSQL
 
 Key alerts: Meilisearch unavailable for 5 minutes, PostgreSQL fallback unavailable, search p95 above 500 ms, error rate above 2%, or outbox backlog above 1,000.
 
-## P1: Metarank learn-to-rank
+## Parked P1: Metarank learn-to-rank
 
-Metarank 0.7.9 runs as a secondary LambdaMART/XGBoost ranker with Redis-backed feature, ranking and model state. Meilisearch remains the candidate generator. Ranking and interaction events are also copied to Kafka topics `search.ranking` and `search.interaction` for replay/audit. The runtime timeout is 350ms and failures preserve candidate order.
+Metarank remains available under the optional Compose profile `p1`, but is not part of the default P0 runtime. Start it explicitly only after the event-attribution and relevance gates pass.
 
 Bootstrap from current catalog metadata without contaminating production interaction tables:
 

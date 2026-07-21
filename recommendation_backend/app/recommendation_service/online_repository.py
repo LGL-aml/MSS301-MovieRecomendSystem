@@ -573,6 +573,8 @@ def ops_overview(db: Session, window_days: int = 7) -> dict:
     from app.core.config import get_settings
     from app.model_serving_service.model_registry import model_registry
     from app.recommendation_service.ops_analytics import (
+        catalog_engagement_summary,
+        demo_data_summary,
         experiment_analysis,
         telemetry_health,
     )
@@ -610,4 +612,6 @@ def ops_overview(db: Session, window_days: int = 7) -> dict:
         "path_mix": path_mix(db, window_days=window_days),
         "experiment": experiment_analysis(db, window_days=window_days),
         "telemetry_health": telemetry_health(db, window_days=window_days),
+        "catalog_engagement": catalog_engagement_summary(db, window_days=window_days),
+        "demo_data": demo_data_summary(db, window_days=window_days),
     }

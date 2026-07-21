@@ -131,6 +131,26 @@ Starter Prometheus/Grafana assets are in `observability/`. Load-test scaffolding
 is in `load_tests/`. These assets need a real staging run before any
 production-ready claim.
 
+### RecsysOps demo data
+
+Seed a deterministic seven-day demo funnel (300 synthetic users, 120 real
+catalog movies, balanced control/explore exposure):
+
+```bash
+docker compose exec -T recommendation-service \
+  python scripts/seed_demo_telemetry.py --force
+```
+
+All generated event IDs use `demo:` and users use `demo-user-`. The marker is
+kept internal for reversible cleanup and the production promotion gate rejects
+model artifacts containing these users; the operator dashboard does not render
+a demo badge. Remove the seed without touching real events:
+
+```bash
+docker compose exec -T recommendation-service \
+  python scripts/seed_demo_telemetry.py --cleanup
+```
+
 ## Main APIs
 
 ```http

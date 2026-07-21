@@ -50,11 +50,19 @@ eureka:
     instance-id: ${spring.application.name}:${server.port}
 
 app:
+  catalog:
+    # Synthetic catalog rows are opt-in and must never leak into the public catalog by default.
+    seed-demo: ${CATALOG_SEED_DEMO:false}
   kafka:
     enabled: true
   recommendation:
     base-url: ${RECOMMENDATION_SERVICE_URL:http://localhost:8000}
     api-token: ${RECOMMENDER_API_TOKEN:}
+    trending-timeout-ms: ${RECOMMENDATION_TRENDING_TIMEOUT_MS:800}
+  home:
+    hero:
+      editorial-slots: ${HOME_HERO_EDITORIAL_SLOTS:2}
+    trending-window-days: ${HOME_TRENDING_WINDOW_DAYS:7}
   search:
     index-enabled: ${SEARCH_INDEX_ENABLED:true}
     meilisearch:

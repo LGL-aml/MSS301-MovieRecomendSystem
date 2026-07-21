@@ -6,6 +6,7 @@ import com.movie.userservice.dto.response.CatalogMoviePageResponse;
 import com.movie.userservice.dto.response.CatalogMovieResponse;
 import com.movie.userservice.dto.response.CatalogMovieTaxonomyResponse;
 import com.movie.userservice.dto.response.MovieSearchSuggestionResponse;
+import com.movie.userservice.dto.response.HomeHeroResponse;
 
 import java.util.List;
 
@@ -13,6 +14,7 @@ public interface MovieCatalogService {
     CatalogMoviePageResponse getAllMovies(int page, int limit);
 
     CatalogMoviePageResponse getLatestMovies(int page, int limit);
+    HomeHeroResponse getHeroMovies(int limit);
     CatalogMovieListResponse getTrendingMovies(int limit);
     CatalogMovieListResponse getMoviesByCountry(String countrySlug, int limit);
     CatalogMoviePageResponse getMoviesByCategory(String categorySlug, int page, int limit);
