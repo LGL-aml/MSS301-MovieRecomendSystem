@@ -89,8 +89,7 @@ public class StreamTokenServiceImpl implements StreamTokenService {
             return null;
         }
 
-        // Always remove token on first use attempt, regardless of whether it's expired
-        // or not
+
         ottStore.remove(token);
 
         if (System.currentTimeMillis() > info.expiresAt()) {

@@ -19,6 +19,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -109,7 +110,7 @@ public class MovieProxyController {
                 .path("/api/stream/")
                 .maxAge(3 * 3600)
                 .build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, cookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
         log.info("Initialized watch session {} for url: {}", sessionId, targetM3u8Url);
 
@@ -300,6 +301,7 @@ public class MovieProxyController {
             if (!contentAccessService.canAccessEpisode(userId, movie, episodeIndex)) {
                 throw new AppException(ErrorCode.SUBSCRIPTION_REQUIRED);
             }
+
         } catch (AppException ae) {
             throw ae;
         } catch (IllegalArgumentException e) {
