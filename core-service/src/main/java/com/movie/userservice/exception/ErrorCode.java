@@ -25,7 +25,10 @@ public enum ErrorCode {
     SUBSCRIPTION_ALREADY_ACTIVE("You already have an active subscription", HttpStatus.CONFLICT),
     PLAN_SLUG_EXISTS("Subscription plan slug already exists", HttpStatus.CONFLICT),
     COMMENT_NOT_FOUND("Comment not found", HttpStatus.NOT_FOUND),
-    COMMENT_ALREADY_REPORTED("You have already reported this comment", HttpStatus.CONFLICT);
+    COMMENT_ALREADY_REPORTED("You have already reported this comment", HttpStatus.CONFLICT),
+    DEVICE_LIMIT_REACHED("Tài khoản đã đăng nhập trên số thiết bị tối đa cho phép", HttpStatus.CONFLICT),
+    DEVICE_REVOKED("Thiết bị này đã bị đăng xuất từ xa", HttpStatus.FORBIDDEN),
+    DEVICE_NOT_FOUND("Device not found", HttpStatus.NOT_FOUND);
 
     private final String message;
     private final HttpStatus status;

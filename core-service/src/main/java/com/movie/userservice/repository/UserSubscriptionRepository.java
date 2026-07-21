@@ -42,5 +42,13 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
     @EntityGraph(attributePaths = {"plan"})
     List<UserSubscription> findAllByStatus(SubscriptionStatus status);
 
+    /** Active subscriptions ending within a window that haven't been warned yet. */
+    @EntityGraph(attributePaths = {"plan"})
+    @Query("SELECT s FROM UserSubscription s WHERE s.status = 'ACTIVE' " +
+            "AND s.endDate BETWEEN :now AND :until AND s.expiringSoonNotifiedAt IS NULL")
+    List<UserSubscription> findExpiringSoonNotNotified(
+            @Param("now") LocalDateTime now,
+            @Param("until") LocalDateTime until);
+
     long countByStatus(SubscriptionStatus status);
 }

@@ -59,6 +59,9 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 // Ads: serving + tracking are public (ad-free enforced in-service)
                                                 .pathMatchers("/api/ads/**").permitAll()
+                                                // WebSocket handshake: JWT is validated by core-service
+                                                // via the token query param (WS API cannot set headers)
+                                                .pathMatchers("/ws/**").permitAll()
                                                 // Admin restrictions
                                                 .pathMatchers("/api/admin/**", "/api/identity/admin/**", "/api/users/admin/**")
                                                 .access(adminRequired())

@@ -5,6 +5,7 @@ import com.movie.userservice.entity.Notification;
 import com.movie.userservice.enums.NotificationType;
 import com.movie.userservice.repository.NotificationRepository;
 import com.movie.userservice.util.JwtUserContext;
+import com.movie.userservice.websocket.NotificationWebSocketHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -12,6 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -20,21 +22,26 @@ import java.util.UUID;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final NotificationWebSocketHandler webSocketHandler;
 
-    /** Create a notification for a user. No-op for null accountId. Never throws to callers. */
+    /**
+     * Create a notification for a user and push it in realtime over WebSocket.
+     * No-op for null accountId. Never throws to callers.
+     */
     @Transactional
     public void create(UUID accountId, NotificationType type, String title, String message, String link) {
         if (accountId == null) {
             return;
         }
         try {
-            notificationRepository.save(Notification.builder()
+            Notification saved = notificationRepository.save(Notification.builder()
                     .accountId(accountId)
                     .type(type)
                     .title(title)
                     .message(message)
                     .link(link)
                     .build());
+            pushRealtime(accountId, saved);
         } catch (Exception e) {
             log.warn("Failed to create notification for {}: {}", accountId, e.getMessage());
         }
@@ -66,6 +73,16 @@ public class NotificationService {
     @Transactional
     public void markAllRead() {
         notificationRepository.markAllRead(JwtUserContext.getCurrentAccountId());
+    }
+
+    private void pushRealtime(UUID accountId, Notification notification) {
+        try {
+            webSocketHandler.sendToAccount(accountId, Map.of(
+                    "event", "notification",
+                    "data", toResponse(notification)));
+        } catch (Exception e) {
+            log.debug("Realtime notification push failed for {}: {}", accountId, e.getMessage());
+        }
     }
 
     private NotificationResponse toResponse(Notification n) {

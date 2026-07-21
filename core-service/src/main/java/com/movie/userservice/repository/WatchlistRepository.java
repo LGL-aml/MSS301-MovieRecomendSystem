@@ -28,6 +28,9 @@ public interface WatchlistRepository extends JpaRepository<Watchlist, UUID> {
     @Query("SELECT w.movie.id FROM Watchlist w WHERE w.accountId = :accountId")
     List<UUID> findMovieIdsByAccountId(@Param("accountId") UUID accountId);
 
+    @Query("SELECT w.accountId FROM Watchlist w WHERE w.movie.id = :movieId")
+    List<UUID> findAccountIdsByMovieId(@Param("movieId") UUID movieId);
+
     @Query("SELECT w.movie.id FROM Watchlist w WHERE w.accountId = :accountId AND w.movie.id IN :movieIds")
     List<UUID> findExistingWatchlistMovieIds(
             @Param("accountId") UUID accountId,

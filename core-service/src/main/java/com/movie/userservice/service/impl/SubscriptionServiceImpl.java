@@ -199,6 +199,11 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         } else {
             transaction.setStatus(PaymentStatus.FAILED);
             paymentTransactionRepository.save(transaction);
+            notificationService.create(transaction.getUserId(), NotificationType.PAYMENT,
+                    "Thanh toán không thành công",
+                    "Giao dịch " + transaction.getOrderCode() + " chưa được xử lý thành công. "
+                            + "Vui lòng thử lại hoặc chọn phương thức thanh toán khác.",
+                    "/premium");
 
             // Cancel the pending subscription
             subscriptionRepository
@@ -268,6 +273,14 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         sub.setAutoRenew(enabled);
         subscriptionRepository.save(sub);
         log.info("User {} set auto-renew={} for subscription {}", userId, enabled, sub.getId());
+        notificationService.create(userId, NotificationType.SUBSCRIPTION,
+                enabled ? "Đã bật gia hạn tự động" : "Đã tắt gia hạn tự động",
+                enabled
+                        ? "Gói " + sub.getPlan().getName() + " sẽ tự động gia hạn khi hết hạn vào "
+                                + sub.getEndDate().toLocalDate() + "."
+                        : "Gói " + sub.getPlan().getName() + " sẽ không tự gia hạn. Bạn vẫn dùng được đến "
+                                + sub.getEndDate().toLocalDate() + ".",
+                "/tai-khoan?tab=billing");
         return toSubscriptionResponse(sub);
     }
 
@@ -284,6 +297,11 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 sub.getId().toString(), "Auto-renew cancelled by user");
         log.info("User {} cancelled auto-renew for subscription {} (active until {})",
                 userId, sub.getId(), sub.getEndDate());
+        notificationService.create(userId, NotificationType.SUBSCRIPTION,
+                "Đã hủy gia hạn gói",
+                "Bạn đã hủy gia hạn gói " + sub.getPlan().getName() + ". Gói vẫn có hiệu lực đến "
+                        + sub.getEndDate().toLocalDate() + ".",
+                "/tai-khoan?tab=billing");
         return toSubscriptionResponse(sub);
     }
 
