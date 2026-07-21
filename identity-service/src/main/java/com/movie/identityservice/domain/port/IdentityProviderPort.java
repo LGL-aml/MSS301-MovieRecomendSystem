@@ -9,4 +9,10 @@ public interface IdentityProviderPort {
     void assignRealmRole(UUID userId, String roleName);
 
     void setUserEnabled(UUID userId, boolean enabled);
+
+    /**
+     * Trigger a password-reset email via the identity provider. Must be safe against
+     * user enumeration: unknown emails are ignored silently.
+     */
+    void sendPasswordResetEmail(String email);
 }

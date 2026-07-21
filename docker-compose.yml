@@ -50,6 +50,52 @@ services:
       retries: 5
 
   # ==========================================
+  # SEARCH — Meilisearch (PostgreSQL remains source of truth + fallback)
+  # ==========================================
+  meilisearch:
+    image: getmeili/meilisearch:v1.45.1
+    container_name: meilisearch
+    restart: unless-stopped
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-lauphim-local-search-key-change-me}
+      MEILI_NO_ANALYTICS: 'true'
+    ports:
+      - "127.0.0.1:${MEILISEARCH_PORT:-7700}:7700"
+    volumes:
+      - meilisearch_data:/meili_data
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:7700/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # P1 — learn-to-rank satellite. Meilisearch remains candidate generator and
+  # PostgreSQL remains the source of truth/fallback.
+  metarank:
+    profiles: ["p1"]
+    image: metarank/metarank:0.7.9
+    container_name: metarank
+    restart: unless-stopped
+    command: ["serve", "--config", "/etc/metarank/config.yml"]
+    environment:
+      METARANK_TRACKING_ANALYTICS: "false"
+      METARANK_TRACKING_ERRORS: "false"
+    ports:
+      - "127.0.0.1:${METARANK_PORT:-8084}:8080"
+    volumes:
+      - ./infra/metarank/config.yml:/etc/metarank/config.yml:ro
+      - ./infra/metarank/data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  # ==========================================
   # MESSAGE BROKER — Kafka KRaft (no Zookeeper)
   # ==========================================
   kafka:
@@ -106,6 +152,9 @@ services:
       kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic movie.watched       --partitions 1 --replication-factor 1
       kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic movie.rated         --partitions 1 --replication-factor 1
       kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic recommendation.generated --partitions 1 --replication-factor 1
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic movie.search.index   --partitions 3 --replication-factor 1
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic search.ranking       --partitions 3 --replication-factor 1
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic search.interaction   --partitions 3 --replication-factor 1
       echo 'Topics created:'
       kafka-topics --bootstrap-server kafka:29092 --list
       "
@@ -153,6 +202,7 @@ services:
       - '--storage.tsdb.path=/prometheus'
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/search-alerts.yml:/etc/prometheus/search-alerts.yml:ro
       - prometheus_data:/prometheus
     ports:
       - "${PROMETHEUS_PORT:-9090}:9090"
@@ -289,6 +339,7 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_PORT=8082
+      - JAVA_TOOL_OPTIONS=-Dserver.max-http-request-header-size=65536 -Dserver.max-http-header-size=65536
       - KEYCLOAK_SERVER_URL=http://keycloak:8080
       - KEYCLOAK_ISSUER_URI=http://localhost:8082/realms/lauphim-realm
       - KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs
@@ -330,6 +381,9 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_PORT=8081
+      # Logged-in requests carry a large next-auth cookie + Keycloak JWT + X-User-* headers;
+      # raise Tomcat's 8KB default so they aren't rejected with a 400 "Bad Request".
+      - JAVA_TOOL_OPTIONS=-Dserver.max-http-request-header-size=65536 -Dserver.max-http-header-size=65536
       - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/${POSTGRES_DB:-moviedb}
       - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-root}
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-password}
@@ -341,6 +395,33 @@ services:
       - STREAM_ALLOWED_ORIGINS=${STREAM_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081,http://localhost:63342}
       - RECOMMENDATION_SERVICE_URL=http://recommendation-service:8000
       - RECOMMENDER_API_TOKEN=${RECOMMENDER_API_TOKEN:-}
+      - SEARCH_INDEX_ENABLED=${SEARCH_INDEX_ENABLED:-true}
+      - MEILISEARCH_ENABLED=${MEILISEARCH_ENABLED:-true}
+      - MEILISEARCH_URL=http://meilisearch:7700
+      - MEILISEARCH_MASTER_KEY=${MEILI_MASTER_KEY:-lauphim-local-search-key-change-me}
+      - MEILISEARCH_INDEX=${MEILISEARCH_INDEX:-movies}
+      - MEILISEARCH_RANKING_SCORE_THRESHOLD=${MEILISEARCH_RANKING_SCORE_THRESHOLD:-0.20}
+      - MEILISEARCH_RECONCILE_DELAY_MS=${MEILISEARCH_RECONCILE_DELAY_MS:-900000}
+      - MEILISEARCH_RECOVERY_DELAY_MS=${MEILISEARCH_RECOVERY_DELAY_MS:-10000}
+      - MEILISEARCH_OUTBOX_DELAY_MS=${MEILISEARCH_OUTBOX_DELAY_MS:-1000}
+      - SEARCH_SEMANTIC_ENABLED=${SEARCH_SEMANTIC_ENABLED:-false}
+      - SEARCH_SEMANTIC_RATIO=${SEARCH_SEMANTIC_RATIO:-0.25}
+      - SEARCH_SEMANTIC_EMBEDDER=${SEARCH_SEMANTIC_EMBEDDER:-movie-content}
+      - SEARCH_SEMANTIC_MODEL=${SEARCH_SEMANTIC_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      - SEARCH_SEMANTIC_REVISION=${SEARCH_SEMANTIC_REVISION:-e8f8c211226b894fcb81acc59f3b34ba3efd5f42}
+      - SEARCH_METARANK_ENABLED=${SEARCH_METARANK_ENABLED:-false}
+      - METARANK_URL=http://metarank:8080
+      - METARANK_MODEL=${METARANK_MODEL:-search}
+      - METARANK_TIMEOUT_MS=${METARANK_TIMEOUT_MS:-350}
+      - PAYMENT_PROVIDER=${PAYMENT_PROVIDER:-STRIPE}
+      - PAYMENT_MOCK_ENABLED=${PAYMENT_MOCK_ENABLED:-false}
+      - VNPAY_TMN_CODE=${VNPAY_TMN_CODE:-}
+      - VNPAY_HASH_SECRET=${VNPAY_HASH_SECRET:-}
+      - VNPAY_URL=${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      - VNPAY_RETURN_URL=${VNPAY_RETURN_URL:-http://localhost:3000/api/subscriptions/payment-callback}
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+      - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-}
+      - STRIPE_RETURN_URL=${STRIPE_RETURN_URL:-http://localhost:3000/api/subscriptions/payment-callback}
     depends_on:
       postgres:
         condition: service_healthy
@@ -374,6 +455,8 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_PORT=8080
+      # Raise Netty's 8KB default so large logged-in headers aren't rejected (431/400).
+      - JAVA_TOOL_OPTIONS=-Dserver.max-http-request-header-size=65536 -Dserver.max-http-header-size=65536
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
       - SPRING_REDIS_HOST=redis
       - SPRING_REDIS_PORT=6379
@@ -412,6 +495,7 @@ services:
     container_name: recommendation-service
     restart: unless-stopped
     environment:
+      - APP_ENV=${APP_ENV:-production}
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/movie_recommendation_db
       - REDIS_URL=redis://redis:6379/0
       - RECOMMENDER_CACHE_BACKEND=redis
@@ -419,6 +503,10 @@ services:
       - RECOMMENDER_AUTH_ENABLED=${RECOMMENDER_AUTH_ENABLED:-false}
       - RECOMMENDER_API_TOKEN=${RECOMMENDER_API_TOKEN:-}
       - RECO_AUTOLOAD_MODEL=${RECO_AUTOLOAD_MODEL:-true}
+      - PROMOTION_MIN_INTERACTIONS=${PROMOTION_MIN_INTERACTIONS:-1000}
+      - PROMOTION_MIN_USERS=${PROMOTION_MIN_USERS:-100}
+      - PROMOTION_MIN_MOVIES=${PROMOTION_MIN_MOVIES:-100}
+      - PROMOTION_REJECT_SYNTHETIC_USERS=${PROMOTION_REJECT_SYNTHETIC_USERS:-true}
     ports:
       - "127.0.0.1:${RECOMMENDATION_SERVICE_PORT:-8000}:8000"
     volumes:
@@ -447,10 +535,15 @@ services:
     image: mss301/recommendation-service:latest
     container_name: reco-train
     environment:
+      - APP_ENV=${APP_ENV:-production}
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/movie_recommendation_db
       - LIGHTGCN_EPOCHS=${LIGHTGCN_EPOCHS:-15}
       - RECO_FORCE_PROMOTE=${RECO_FORCE_PROMOTE:-false}
       - RECO_RELOAD_URL=http://recommendation-service:8000/model/reload
+      - PROMOTION_MIN_INTERACTIONS=${PROMOTION_MIN_INTERACTIONS:-1000}
+      - PROMOTION_MIN_USERS=${PROMOTION_MIN_USERS:-100}
+      - PROMOTION_MIN_MOVIES=${PROMOTION_MIN_MOVIES:-100}
+      - PROMOTION_REJECT_SYNTHETIC_USERS=${PROMOTION_REJECT_SYNTHETIC_USERS:-true}
     volumes:
       - ./recommendation_backend/artifacts:/app/artifacts
     depends_on:
@@ -472,11 +565,16 @@ services:
     image: mss301/recommendation-service:latest
     container_name: reco-cron
     environment:
+      - APP_ENV=${APP_ENV:-production}
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-password}@postgres:5432/movie_recommendation_db
       - LIGHTGCN_EPOCHS=${LIGHTGCN_EPOCHS:-15}
       - RECO_FORCE_PROMOTE=${RECO_FORCE_PROMOTE:-false}
       - RECO_RELOAD_URL=http://recommendation-service:8000/model/reload
       - RECO_RETRAIN_INTERVAL_SECONDS=${RECO_RETRAIN_INTERVAL_SECONDS:-604800}
+      - PROMOTION_MIN_INTERACTIONS=${PROMOTION_MIN_INTERACTIONS:-1000}
+      - PROMOTION_MIN_USERS=${PROMOTION_MIN_USERS:-100}
+      - PROMOTION_MIN_MOVIES=${PROMOTION_MIN_MOVIES:-100}
+      - PROMOTION_REJECT_SYNTHETIC_USERS=${PROMOTION_REJECT_SYNTHETIC_USERS:-true}
     volumes:
       - ./recommendation_backend/artifacts:/app/artifacts
     depends_on:
@@ -510,6 +608,7 @@ volumes:
   prometheus_data:
   loki_data:
   grafana_data:
+  meilisearch_data:
 
 # ==========================================
 # NETWORKS

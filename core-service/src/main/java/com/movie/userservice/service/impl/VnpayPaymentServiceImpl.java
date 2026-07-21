@@ -2,6 +2,8 @@ package com.movie.userservice.service.impl;
 
 import com.movie.userservice.dto.response.PaymentInitResponse;
 import com.movie.userservice.entity.PaymentTransaction;
+import com.movie.userservice.exception.AppException;
+import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.service.PaymentService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -47,6 +49,10 @@ public class VnpayPaymentServiceImpl implements PaymentService {
     public PaymentInitResponse createPayment(PaymentTransaction transaction) {
         log.info("[VNPAY] Creating payment request for order: {}, amount: {}",
                 transaction.getOrderCode(), transaction.getAmount());
+
+        if (tmnCode == null || tmnCode.isBlank() || hashSecret == null || hashSecret.isBlank()) {
+            throw new AppException(ErrorCode.PAYMENT_FAILED, "Cổng thanh toán hiện chưa sẵn sàng");
+        }
 
         // Amount must be multiplied by 100 as integer format for VNPay
         long amountInCents = transaction.getAmount().multiply(new java.math.BigDecimal("100")).longValue();
@@ -139,7 +145,7 @@ public class VnpayPaymentServiceImpl implements PaymentService {
         
         boolean isMatch = calculatedSecureHash.equalsIgnoreCase(incomingSecureHash);
         if (!isMatch) {
-            log.warn("[VNPAY] Signature validation failed. Expected: {}, Got: {}", calculatedSecureHash, incomingSecureHash);
+            log.warn("[VNPAY] Signature validation failed");
         } else {
             log.info("[VNPAY] Signature validation succeeded");
         }

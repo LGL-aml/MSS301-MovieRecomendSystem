@@ -1,8 +1,43 @@
+import random
+
 from app.shared.schemas import RecommendationItem
 
 
 def sort_and_limit(items: list[RecommendationItem], limit: int) -> list[RecommendationItem]:
     return sorted(items, key=lambda item: item.score, reverse=True)[:limit]
+
+
+def apply_exploration(
+    selected: list[RecommendationItem],
+    pool: list[RecommendationItem],
+    epsilon: float,
+    seed: str | None = None,
+) -> list[RecommendationItem]:
+    """Replace the tail `epsilon` share of slots with random unexposed
+    candidates so fresh/long-tail content collects feedback (counters the
+    exploit-only feedback loop). Deterministic per request via `seed`.
+    Swapped items are tagged reason="exploration" for impression logging."""
+    slots = int(epsilon * len(selected))
+    if slots <= 0 or not pool:
+        return selected
+
+    selected_ids = {item.movie_id for item in selected}
+    candidates = [item for item in pool if item.movie_id not in selected_ids]
+    if not candidates:
+        return selected
+
+    rng = random.Random(seed)
+    picks = rng.sample(candidates, k=min(slots, len(candidates)))
+    result = selected[: len(selected) - len(picks)]
+    for pick in picks:
+        explored = pick.model_copy(
+            update={
+                "reason": "exploration",
+                "reason_detail": "Exploration slot to gather feedback on fresh content.",
+            }
+        )
+        result.append(explored)
+    return result
 
 
 def remove_seen(

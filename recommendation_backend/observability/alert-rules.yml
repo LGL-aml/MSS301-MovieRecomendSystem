@@ -50,3 +50,38 @@ groups:
           severity: warning
         annotations:
           summary: Rate limit spike detected
+      - alert: RecommendationModelStale
+        expr: recommendation_model_trained_timestamp > 0 and (time() - recommendation_model_trained_timestamp) > 14 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: Active recommendation model is older than 14 days — check the retrain cron
+      - alert: RecommendationModelNotReady
+        expr: recommendation_model_ready == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: No production-loadable recommendation model is active
+      - alert: RecommendationExposureDeliveryLow
+        expr: (sum(rate(recommendation_delivery_event_total{event_type="exposed"}[15m])) / clamp_min(sum(rate(recommendation_delivery_event_total{event_type="served"}[15m])), 0.001)) < 0.20 and sum(rate(recommendation_delivery_event_total{event_type="served"}[15m])) > 0
+        for: 20m
+        labels:
+          severity: warning
+        annotations:
+          summary: Less than 20% of served recommendations produce viewport exposure telemetry
+      - alert: RecommendationTelemetryDrops
+        expr: sum(rate(recommendation_telemetry_drop_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Recommendation telemetry cannot be persisted
+      - alert: RecommendationTelemetryDuplicateRateHigh
+        expr: sum(rate(recommendation_telemetry_duplicate_total[10m])) / clamp_min(sum(rate(recommendation_delivery_event_total[10m])), 0.001) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Recommendation telemetry duplicate rate is above 5%

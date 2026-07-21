@@ -9,6 +9,7 @@ import com.movie.userservice.dto.response.CatalogMovieTmdbResponse;
 import com.movie.userservice.dto.response.CatalogPaginationResponse;
 import com.movie.userservice.dto.response.CatalogServerResponse;
 import com.movie.userservice.dto.response.CatalogEpisodeResponse;
+import com.movie.userservice.dto.response.MovieSearchSuggestionResponse;
 import com.movie.userservice.entity.Episode;
 import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.MovieCategory;
@@ -20,6 +21,14 @@ import com.movie.userservice.repository.EpisodeRepository;
 import com.movie.userservice.repository.MovieCategoryRepository;
 import com.movie.userservice.repository.MovieCountryRepository;
 import com.movie.userservice.repository.MovieRepository;
+import com.movie.userservice.search.MovieSearchRepository;
+import com.movie.userservice.search.MovieSearchRepository.MovieSearchPage;
+import com.movie.userservice.search.MovieSearchRepository.MovieSearchQuery;
+import com.movie.userservice.search.MovieSearchRepository.SearchIndexUnavailableException;
+import com.movie.userservice.search.meili.MeilisearchSearchRepository;
+import com.movie.userservice.search.meili.MeilisearchUnavailableException;
+import com.movie.userservice.search.metarank.MetarankClient;
+import com.movie.userservice.search.metarank.MetarankClient.Candidate;
 import com.movie.userservice.service.ApiSyncService;
 import com.movie.userservice.service.ContentAccessService;
 import com.movie.userservice.service.MovieCatalogService;
@@ -33,6 +42,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DataAccessException;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -67,6 +77,9 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     private final ApiSyncService apiSyncService;
     private final StreamTokenService streamTokenService;
     private final ContentAccessService contentAccessService;
+    private final MovieSearchRepository movieSearchRepository;
+    private final MeilisearchSearchRepository meilisearchSearchRepository;
+    private final MetarankClient metarankClient;
 
     @Override
     public CatalogMoviePageResponse getAllMovies(int page, int limit) {
@@ -113,10 +126,14 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
     @Override
     public CatalogMoviePageResponse getMoviesByCategory(String categorySlug, int page, int limit) {
-        MovieCategory category = movieCategoryRepository.findBySlug(categorySlug)
+        List<String> categorySlugs = expandCategoryAliases(categorySlug);
+        MovieCategory category = categorySlugs.stream()
+                .map(movieCategoryRepository::findBySlug)
+                .flatMap(java.util.Optional::stream)
+                .findFirst()
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
-        Page<Movie> movies = movieRepository.findByCategoriesSlugAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
-                categorySlug,
+        Page<Movie> movies = movieRepository.findByCategoriesSlugInAndIsVisibleTrueOrderByPopularityScoreDescReleaseRankDesc(
+                categorySlugs,
                 pageRequest(page, limit)
         );
         return new CatalogMoviePageResponse(
@@ -127,8 +144,31 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     }
 
     @Override
-    public CatalogMoviePageResponse searchMovies(String keyword, String category, String country, Integer year, String lang, int page, int limit, String sortField, String sortType) {
+    public CatalogMoviePageResponse searchMovies(String keyword, String category, String country, Integer year,
+                                                 String lang, String type, int page, int limit, String sortField,
+                                                 String sortType, String sessionId) {
         String normalizedKeyword = keyword == null ? "" : keyword.trim();
+        String tmdbTypeFilter = mapToTmdbType(type);
+
+        if (!normalizedKeyword.isBlank()) {
+            try {
+                return hybridSearch(
+                        normalizedKeyword,
+                        category,
+                        country,
+                        year,
+                        lang,
+                        tmdbTypeFilter,
+                        page,
+                        limit,
+                        sortField,
+                        sortType,
+                        sessionId);
+            } catch (SearchIndexUnavailableException | DataAccessException exception) {
+                log.warn("Hybrid movie search unavailable; using catalog fallback: {}",
+                        exception.getMessage());
+            }
+        }
 
         Specification<Movie> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -143,6 +183,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 Predicate originNameMatch = cb.like(cb.lower(root.get("originName")), likeKw);
                 Predicate localTitleMatch = cb.like(cb.lower(root.get("localTitle")), likeKw);
                 Predicate contentMatch = cb.like(cb.lower(cb.coalesce(root.get("content"), "")), likeKw);
+                Predicate actorMatch = cb.like(cb.lower(cb.coalesce(root.get("actor"), "")), likeKw);
+                Predicate directorMatch = cb.like(cb.lower(cb.coalesce(root.get("director"), "")), likeKw);
                 
                 // Join categories and countries for keyword search if needed
                 // Note: to avoid multiple joins affecting pagination, we can use subqueries
@@ -158,13 +200,14 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 countrySubquery.select(cb.literal(1))
                                .where(cb.equal(countryRoot, root), cb.like(cb.lower(countryJoin.get("name")), likeKw));
 
-                predicates.add(cb.or(nameMatch, originNameMatch, localTitleMatch, contentMatch, cb.exists(catSubquery), cb.exists(countrySubquery)));
+                predicates.add(cb.or(nameMatch, originNameMatch, localTitleMatch, contentMatch, actorMatch, directorMatch, cb.exists(catSubquery), cb.exists(countrySubquery)));
             }
 
-            // Category filter
+            // Category filter (anime ↔ hoat-hinh share the same catalog bucket)
             if (category != null && !category.isEmpty()) {
                 Join<Movie, MovieCategory> categoryJoin = root.join("categories", JoinType.INNER);
-                predicates.add(cb.equal(categoryJoin.get("slug"), category));
+                List<String> categorySlugs = expandCategoryAliases(category);
+                predicates.add(categoryJoin.get("slug").in(categorySlugs));
             }
 
             // Country filter
@@ -181,6 +224,11 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
             // Lang filter
             if (lang != null && !lang.isEmpty()) {
                 predicates.add(cb.equal(cb.lower(root.get("lang")), lang.toLowerCase()));
+            }
+
+            // Type filter (single vs series) mapped onto tmdbType (movie/tv)
+            if (tmdbTypeFilter != null) {
+                predicates.add(cb.equal(cb.lower(root.get("tmdbType")), tmdbTypeFilter));
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));
@@ -207,6 +255,151 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 movies.getContent().stream().map(this::toMovieResponse).toList(),
                 toPagination(movies)
         );
+    }
+
+    @Override
+    public List<MovieSearchSuggestionResponse> searchSuggestions(String query, int limit) {
+        String keyword = query == null ? "" : query.trim();
+        if (keyword.length() < 2) {
+            return List.of();
+        }
+        int normalizedLimit = Math.min(Math.max(limit, 1), 10);
+        try {
+            MovieSearchPage result = searchWithFallback(new MovieSearchQuery(
+                    keyword,
+                    List.of(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    normalizedLimit,
+                    0,
+                    "relevance",
+                    "desc",
+                    false,
+                    false));
+            Map<UUID, Movie> moviesById = movieRepository.findAllById(
+                            result.hits().stream().map(MovieSearchRepository.MovieSearchHit::movieId).toList())
+                    .stream()
+                    .collect(Collectors.toMap(Movie::getId, movie -> movie));
+            return result.hits().stream()
+                    .map(hit -> moviesById.get(hit.movieId()))
+                    .filter(java.util.Objects::nonNull)
+                    .map(movie -> new MovieSearchSuggestionResponse(
+                            movie.getId(),
+                            movie.getSlug(),
+                            movie.getDisplayTitle(),
+                            movie.getOriginName(),
+                            movie.getDisplayPoster(),
+                            movie.getReleaseYear(),
+                            movie.getQuality()))
+                    .toList();
+        } catch (SearchIndexUnavailableException | DataAccessException exception) {
+            log.warn("Movie suggestions unavailable: {}", exception.getMessage());
+            return List.of();
+        }
+    }
+
+    private CatalogMoviePageResponse hybridSearch(
+            String keyword,
+            String category,
+            String country,
+            Integer year,
+            String lang,
+            String tmdbType,
+            int page,
+            int limit,
+            String sortField,
+            String sortType,
+            String sessionId
+    ) {
+        int normalizedPage = Math.max(page, 1);
+        int normalizedLimit = Math.min(Math.max(limit, 1), 48);
+        String searchSortField = switch (sortField == null ? "" : sortField) {
+            case "year" -> "year";
+            case "popularity" -> "popularity";
+            case "modified.time", "updated" -> "updated";
+            default -> "relevance";
+        };
+        MovieSearchPage result = searchWithFallback(new MovieSearchQuery(
+                keyword,
+                category == null || category.isBlank() ? List.of() : expandCategoryAliases(category),
+                blankToNull(country),
+                year,
+                blankToNull(lang),
+                tmdbType,
+                normalizedLimit,
+                (normalizedPage - 1) * normalizedLimit,
+                searchSortField,
+                sortType,
+                false,
+                true));
+        List<UUID> ids = result.hits().stream()
+                .map(MovieSearchRepository.MovieSearchHit::movieId)
+                .toList();
+        Map<UUID, Movie> moviesById = movieRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Movie::getId, movie -> movie));
+        Map<UUID, Double> scoreById = result.hits().stream().collect(Collectors.toMap(
+                MovieSearchRepository.MovieSearchHit::movieId,
+                MovieSearchRepository.MovieSearchHit::score,
+                Math::max));
+        List<Movie> candidates = ids.stream()
+                .map(moviesById::get)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        UUID searchRequestId = UUID.randomUUID();
+        UUID userId = getCurrentUserId();
+        List<Candidate> rankingCandidates = candidates.stream().map(movie -> new Candidate(
+                        movie.getSlug(),
+                        scoreById.getOrDefault(movie.getId(), 0.0),
+                        movie.getPopularityScore() == null ? 0 : movie.getPopularityScore(),
+                        movie.getReleaseRank() == null ? 0 : movie.getReleaseRank(),
+                        movie.getReleaseYear())).toList();
+        MetarankClient.RerankResult reranked;
+        if ("relevance".equals(searchSortField)) {
+            reranked = metarankClient.rerank(
+                    searchRequestId, keyword, userId, sessionId, rankingCandidates);
+        } else {
+            // Explicit year/popularity/update sorts are a user constraint, not a
+            // learn-to-rank preference. Preserve them exactly while still logging attribution.
+            reranked = new MetarankClient.RerankResult(rankingCandidates, "meilisearch-explicit-sort");
+        }
+        metarankClient.recordRanking(
+                searchRequestId, keyword, userId, sessionId, reranked.candidates(), reranked.source());
+        Map<String, Movie> moviesBySlug = candidates.stream()
+                .collect(Collectors.toMap(Movie::getSlug, movie -> movie));
+        List<CatalogMovieResponse> movies = reranked.candidates().stream()
+                .map(Candidate::slug)
+                .map(moviesBySlug::get)
+                .filter(java.util.Objects::nonNull)
+                .map(this::toMovieResponse)
+                .toList();
+        int totalPages = result.total() == 0
+                ? 0
+                : (int) Math.ceil(result.total() / (double) normalizedLimit);
+        return new CatalogMoviePageResponse(
+                "Kết quả cho: " + keyword,
+                movies,
+                new CatalogPaginationResponse(
+                        result.total(),
+                        normalizedLimit,
+                        normalizedPage,
+                        totalPages),
+                searchRequestId,
+                reranked.source());
+    }
+
+    private MovieSearchPage searchWithFallback(MovieSearchQuery query) {
+        try {
+            return meilisearchSearchRepository.search(query);
+        } catch (MeilisearchUnavailableException exception) {
+            log.warn("Meilisearch unavailable; using PostgreSQL search fallback: {}", exception.getMessage());
+            return movieSearchRepository.search(query);
+        }
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     @Override
@@ -480,5 +673,40 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "")
                 .trim();
+    }
+
+    /**
+     * Map a frontend "list type" (phim-le / phim-bo / tv-shows / single / series)
+     * onto the stored {@code tmdbType} value ("movie" / "tv"). Returns null when no
+     * type filter should be applied (e.g. unknown or category-style slugs).
+     */
+    private String mapToTmdbType(String type) {
+        if (type == null || type.isBlank()) {
+            return null;
+        }
+        return switch (type.trim().toLowerCase(Locale.ROOT)) {
+            case "single", "movie", "phim-le", "phimle" -> "movie";
+            case "series", "tv", "phim-bo", "phimbo", "tv-shows", "tvshows" -> "tv";
+            default -> null;
+        };
+    }
+
+    /** Local seed uses "anime"; KKPhim historically uses "hoat-hinh". Treat both as one bucket. */
+    private List<String> expandCategoryAliases(String categorySlug) {
+        if (categorySlug == null || categorySlug.isBlank()) {
+            return List.of();
+        }
+        String normalized = categorySlug.trim().toLowerCase(Locale.ROOT);
+        if ("anime".equals(normalized) || "hoat-hinh".equals(normalized)) {
+            return List.of("anime", "hoat-hinh");
+        }
+        return List.of(normalized);
+    }
+
+    @Override
+    public List<CatalogMovieTaxonomyResponse> getCountries() {
+        return movieCountryRepository.findAllByOrderByNameAsc().stream()
+                .map(this::toTaxonomyResponse)
+                .toList();
     }
 }

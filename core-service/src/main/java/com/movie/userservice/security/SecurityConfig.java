@@ -45,6 +45,8 @@ public class SecurityConfig {
                                 "/api/interactions/movies/*/comments").permitAll()
                         .requestMatchers(
                                 "/api/subscriptions/payment-callback").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/interactions/movies/*/events").permitAll()
+                        .requestMatchers("/api/ads/**").permitAll()
                         .requestMatchers(
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
@@ -52,6 +54,7 @@ public class SecurityConfig {
                                 "/webjars/**",
                                 "/actuator/health",
                                 "/actuator/info",
+                                "/actuator/prometheus",
                                 "/error"
                         ).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

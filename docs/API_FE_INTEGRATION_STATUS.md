@@ -14,11 +14,11 @@
 | 3. Categories | 1 | 1 | 0 |
 | 4. User Profile & Watchlist | 15 | 10 | 5 |
 | 5. Interactions & Comments | 9 | 9 | 0 |
-| 6. Subscriptions | 5 | 0 | 5 |
-| 7. Streaming | 4 | 4 | 0 |
+| 6. Subscriptions | 5 | 5 | 0 |
+| 7. Streaming | 4 | 0 | 4 |
 | 8. Admin | 17 | 17 | 0 |
 | 9. Recommendation (public) | 6 | 2 | 4 |
-| **Tổng** | **68** | **52** | **16** |
+| **Tổng** | **68** | **53** | **15** |
 
 ---
 
@@ -85,26 +85,28 @@
 | ✅ | POST | `.../comments` | Thêm bình luận |
 | ✅ | DELETE | `.../comments/{commentId}` | Xóa bình luận |
 
-## 💳 Cụm 6 — Subscriptions (`/api/subscriptions`) — ⚠️ CHƯA TÍCH HỢP TOÀN BỘ
+## 💳 Cụm 6 — Subscriptions (`/api/subscriptions`) — ✅ ĐÃ TÍCH HỢP FE
 
 | FE | Method | Path | Chức năng |
 |----|--------|------|-----------|
-| ❌ | GET | `/api/subscriptions/plans` | **Chưa tích hợp** — Danh sách gói |
-| ❌ | GET | `/api/subscriptions/my` | **Chưa tích hợp** — Gói của tôi |
-| ❌ | POST | `/api/subscriptions/subscribe` | **Chưa tích hợp** — Đăng ký gói |
-| ❌ | GET/POST | `/api/subscriptions/payment-callback` | **Chưa tích hợp** — Callback thanh toán |
-| ❌ | GET | `/api/subscriptions/history` | **Chưa tích hợp** — Lịch sử giao dịch |
+| ✅ | GET | `/api/subscriptions/plans` | Danh sách gói — trang `/goi-vip` |
+| ✅ | GET | `/api/subscriptions/my` | Gói của tôi — trang `/goi-cua-toi` |
+| ✅ | POST | `/api/subscriptions/subscribe` | Đăng ký gói (MOCK) |
+| ✅ | GET/POST | `/api/subscriptions/payment-callback` | Callback thanh toán MOCK |
+| ✅ | GET | `/api/subscriptions/history` | Lịch sử giao dịch |
 
-## ▶️ Cụm 7 — Streaming (`/api/stream`) — ✅ ĐÃ TÍCH HỢP
+> FE dùng Mock payment: `subscribe` → `POST payment-callback?status=SUCCESS` → `/thanh-toan/ket-qua`. Premium gate trên `/phim/[slug]` và `/xem/[slug]`.
+
+## ▶️ Cụm 7 — Streaming (`/api/stream`) — ⚠️ CHƯA TÍCH HỢP TOÀN BỘ
 
 | FE | Method | Path | Chức năng |
 |----|--------|------|-----------|
-| ✅ | POST | `/api/stream/token` | Cấp stream token |
-| ✅ | GET | `/api/stream/token` | Lấy stream token |
-| ✅ | GET | `/api/stream/watch.m3u8` | Playlist HLS qua proxy |
-| ✅ | GET | `/api/stream/{*subpath}` | Proxy segment |
+| ❌ | POST | `/api/stream/token` | **Chưa tích hợp** — Cấp stream token |
+| ❌ | GET | `/api/stream/token` | **Chưa tích hợp** — Lấy stream token |
+| ❌ | GET | `/api/stream/watch.m3u8` | **Chưa tích hợp** — Playlist HLS qua proxy |
+| ❌ | GET | `/api/stream/{*subpath}` | **Chưa tích hợp** — Proxy segment |
 
-> FE đã tích hợp lấy stream token qua endpoint `/api/stream/token` và phát thông qua proxy `/api/stream/watch.m3u8` bảo mật của API Gateway.
+> FE phát HLS qua `stream_url`/`m3u8Url` từ movie detail (BE đã nhúng `/api/stream/watch.m3u8?token=...` khi user có quyền). Chưa gọi riêng `POST /api/stream/token` từ FE.
 
 ## 🛠️ Cụm 8 — Admin (`/api/admin/**`)
 

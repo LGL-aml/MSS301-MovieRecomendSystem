@@ -15,13 +15,17 @@ import com.movie.userservice.enums.PaymentStatus;
 import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
+import com.movie.userservice.enums.NotificationType;
 import com.movie.userservice.repository.PaymentTransactionRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
+import com.movie.userservice.service.AuditService;
+import com.movie.userservice.service.NotificationService;
 import com.movie.userservice.service.PaymentService;
 import com.movie.userservice.service.SubscriptionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +51,14 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final List<PaymentService> paymentServices;
     private final ObjectMapper objectMapper;
+    private final NotificationService notificationService;
+    private final AuditService auditService;
+
+    @Value("${app.payment.provider:STRIPE}")
+    private String configuredPaymentProvider;
+
+    @Value("${app.payment.mock-enabled:false}")
+    private boolean mockPaymentEnabled;
 
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -80,13 +92,14 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         // Create payment transaction
         String orderCode = "SUB-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
+        String paymentMethod = configuredPaymentMethod();
         PaymentTransaction transaction = PaymentTransaction.builder()
                 .userId(userId)
                 .planId(plan.getId())
                 .orderCode(orderCode)
                 .amount(plan.getPrice())
                 .currency(plan.getCurrency())
-                .paymentMethod(request.getPaymentMethod())
+                .paymentMethod(paymentMethod)
                 .status(PaymentStatus.PENDING)
                 .build();
 
@@ -99,6 +112,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .status(SubscriptionStatus.PENDING)
                 .startDate(LocalDateTime.now())
                 .endDate(LocalDateTime.now().plusMonths(plan.getDurationMonths()))
+                .autoRenew(true)
                 .paymentTransactionId(transaction.getId())
                 .build();
 
@@ -107,7 +121,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         log.info("Created subscription order {} for user {} with plan {}", orderCode, userId, plan.getName());
 
         // Resolve correct payment service (Strategy pattern)
-        PaymentService selectedPaymentService = getPaymentService(request.getPaymentMethod());
+        PaymentService selectedPaymentService = getPaymentService(paymentMethod);
 
         // Initiate payment with gateway
         return selectedPaymentService.createPayment(transaction);
@@ -176,6 +190,11 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 subscription.setEndDate(LocalDateTime.now().plusMonths(subscription.getPlan().getDurationMonths()));
                 subscriptionRepository.save(subscription);
                 log.info("Subscription activated for user {} until {}", transaction.getUserId(), subscription.getEndDate());
+                notificationService.create(transaction.getUserId(), NotificationType.SUBSCRIPTION,
+                        "Kích hoạt gói thành công",
+                        "Gói " + subscription.getPlan().getName() + " đã được kích hoạt, hiệu lực đến "
+                                + subscription.getEndDate().toLocalDate() + ".",
+                        "/goi-cua-toi");
             }
         } else {
             transaction.setStatus(PaymentStatus.FAILED);
@@ -240,6 +259,34 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .build();
     }
 
+    @Override
+    @Transactional
+    public UserSubscriptionResponse setAutoRenew(UUID userId, boolean enabled) {
+        UserSubscription sub = subscriptionRepository
+                .findFirstByUserIdAndStatusOrderByEndDateDesc(userId, SubscriptionStatus.ACTIVE)
+                .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
+        sub.setAutoRenew(enabled);
+        subscriptionRepository.save(sub);
+        log.info("User {} set auto-renew={} for subscription {}", userId, enabled, sub.getId());
+        return toSubscriptionResponse(sub);
+    }
+
+    @Override
+    @Transactional
+    public UserSubscriptionResponse cancel(UUID userId) {
+        // Cancel = stop auto-renew; the user keeps access until the paid period ends.
+        UserSubscription sub = subscriptionRepository
+                .findFirstByUserIdAndStatusOrderByEndDateDesc(userId, SubscriptionStatus.ACTIVE)
+                .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
+        sub.setAutoRenew(false);
+        subscriptionRepository.save(sub);
+        auditService.log(userId, "SUBSCRIPTION_CANCEL_AUTORENEW", "UserSubscription",
+                sub.getId().toString(), "Auto-renew cancelled by user");
+        log.info("User {} cancelled auto-renew for subscription {} (active until {})",
+                userId, sub.getId(), sub.getEndDate());
+        return toSubscriptionResponse(sub);
+    }
+
     private UserSubscriptionResponse toSubscriptionResponse(UserSubscription sub) {
         long daysRemaining = Math.max(0, ChronoUnit.DAYS.between(LocalDateTime.now(), sub.getEndDate()));
         return UserSubscriptionResponse.builder()
@@ -275,9 +322,31 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     private PaymentService getPaymentService(String method) {
+        if ("MOCK".equalsIgnoreCase(method) && !mockPaymentEnabled) {
+            throw new AppException(
+                    ErrorCode.PAYMENT_FAILED,
+                    "Cổng thanh toán thử nghiệm đã bị vô hiệu hóa");
+        }
         return paymentServices.stream()
                 .filter(ps -> ps.getPaymentMethod().equalsIgnoreCase(method))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unsupported payment method: " + method));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.PAYMENT_FAILED,
+                        "Cổng thanh toán chưa sẵn sàng"));
+    }
+
+    private String configuredPaymentMethod() {
+        String method = configuredPaymentProvider == null
+                ? ""
+                : configuredPaymentProvider.trim().toUpperCase();
+        if (method.isBlank()) {
+            throw new AppException(ErrorCode.PAYMENT_FAILED, "Cổng thanh toán chưa được cấu hình");
+        }
+        if ("MOCK".equals(method) && !mockPaymentEnabled) {
+            throw new AppException(
+                    ErrorCode.PAYMENT_FAILED,
+                    "Cổng thanh toán thử nghiệm đã bị vô hiệu hóa");
+        }
+        return method;
     }
 }

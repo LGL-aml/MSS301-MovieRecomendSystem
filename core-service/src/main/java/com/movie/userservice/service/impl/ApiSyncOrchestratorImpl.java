@@ -6,19 +6,17 @@ import com.movie.userservice.entity.ApiSyncRun;
 import com.movie.userservice.enums.SyncMode;
 import com.movie.userservice.enums.SyncStatus;
 import com.movie.userservice.enums.TriggerType;
-import com.movie.userservice.exception.AppException;
-import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.ApiSyncRunRepository;
 import com.movie.userservice.service.ApiSourceService;
 import com.movie.userservice.service.ApiSyncOrchestrator;
 import com.movie.userservice.service.ApiSyncService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -58,9 +56,23 @@ public class ApiSyncOrchestratorImpl implements ApiSyncOrchestrator {
                 .build();
 
         run = apiSyncRunRepository.save(run);
-        
-        // Execute sync in a separate thread (requires @EnableAsync configuration)
-        apiSyncService.executeSyncAsync(run.getId(), request.getFetchDetails());
+
+        // Default fetchDetails=true so detail+episodes are always ingested unless explicitly disabled.
+        boolean fetchDetails = request.getFetchDetails() == null || Boolean.TRUE.equals(request.getFetchDetails());
+        UUID runId = run.getId();
+
+        // @Async must start after commit — otherwise the worker may not see the QUEUED row yet
+        // and exits silently, leaving the run stuck forever.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    apiSyncService.executeSyncAsync(runId, fetchDetails);
+                }
+            });
+        } else {
+            apiSyncService.executeSyncAsync(runId, fetchDetails);
+        }
 
         return run;
     }

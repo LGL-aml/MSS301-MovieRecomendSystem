@@ -32,6 +32,8 @@ class WatchProgressServiceTest {
     @Mock
     private MovieRepository movieRepository;
     @Mock
+    private com.movie.userservice.repository.EpisodeRepository episodeRepository;
+    @Mock
     private RecommendationEventPublisher eventPublisher;
 
     private WatchProgressService service;
@@ -40,7 +42,7 @@ class WatchProgressServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new WatchProgressService(progressRepository, movieRepository, eventPublisher);
+        service = new WatchProgressService(progressRepository, movieRepository, episodeRepository, eventPublisher);
         accountId = UUID.randomUUID();
         Jwt jwt = Jwt.withTokenValue("token")
                 .header("alg", "none")

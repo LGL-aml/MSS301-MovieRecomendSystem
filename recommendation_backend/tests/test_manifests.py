@@ -16,6 +16,9 @@ def test_model_manifest_created(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(settings, "lightgcn_epochs", 1)
     monkeypatch.setattr(settings, "lightgcn_embedding_dim", 4)
     monkeypatch.setattr(settings, "lightgcn_batch_size", 2)
+    monkeypatch.setattr(settings, "dataset_min_interactions", 1)
+    monkeypatch.setattr(settings, "dataset_min_users", 1)
+    monkeypatch.setattr(settings, "dataset_min_movies", 1)
     dataset_dir = tmp_path / "datasets"
     dataset_dir.mkdir(parents=True)
     pd.DataFrame(

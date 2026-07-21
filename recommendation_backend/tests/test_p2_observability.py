@@ -45,6 +45,10 @@ def _configure_recommendation_request(monkeypatch, cache_enabled: bool = False) 
         lambda db, user_id: set(),
     )
     monkeypatch.setattr(
+        "app.recommendation_service.service.get_blocked_movie_ids",
+        lambda db, user_id: set(),
+    )
+    monkeypatch.setattr(
         "app.recommendation_service.service.count_positive_events",
         lambda db, user_id: 0,
     )
@@ -143,9 +147,13 @@ def test_grafana_dashboard_json_valid() -> None:
 
 def test_alert_rules_file_exists() -> None:
     path = Path(__file__).parents[1] / "observability" / "alert-rules.yml"
+    contents = path.read_text(encoding="utf-8")
 
     assert path.exists()
-    assert "RecommendationP95LatencyHigh" in path.read_text(encoding="utf-8")
+    assert "RecommendationP95LatencyHigh" in contents
+    assert "RecommendationModelNotReady" in contents
+    assert "RecommendationExposureDeliveryLow" in contents
+    assert "RecommendationTelemetryDrops" in contents
 
 
 def test_prometheus_config_valid_yaml() -> None:

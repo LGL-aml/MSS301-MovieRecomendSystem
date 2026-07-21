@@ -119,6 +119,7 @@ def save_model(
     user_mapping: dict[str, int],
     movie_mapping: dict[str, int],
     dataset_version: str,
+    dataset_num_interactions: int,
     best_epoch: int,
     best_ndcg: float,
     artifacts_dir: Path,
@@ -136,6 +137,12 @@ def save_model(
     np.save(artifact_dir / "movie_embeddings.npy", m_emb.numpy())
     (artifact_dir / "user_mapping.json").write_text(json.dumps(user_mapping))
     (artifact_dir / "movie_mapping.json").write_text(json.dumps(movie_mapping))
+    contains_synthetic_users = any(
+        str(user_id).lower().startswith(
+            ("seed-user-", "synthetic-", "test-user-", "demo-user-")
+        )
+        for user_id in user_mapping
+    )
 
     manifest = {
         "model_name": "lightgcn",
@@ -145,6 +152,11 @@ def save_model(
         "created_at": datetime.now(UTC).isoformat(),
         "num_users": len(user_mapping),
         "num_movies": len(movie_mapping),
+        "num_interactions": dataset_num_interactions,
+        "data_quality": {
+            "num_interactions": dataset_num_interactions,
+            "contains_synthetic_users": contains_synthetic_users,
+        },
         "best_epoch": best_epoch,
         "best_val_ndcg10": round(best_ndcg, 6),
         "hyperparams": {
@@ -213,6 +225,12 @@ def main() -> None:
     movie_mapping: dict[str, int] = json.loads((dataset_dir / "movie_mapping.json").read_text())
     dataset_manifest: dict = json.loads((dataset_dir / "manifest.json").read_text())
     dataset_version = dataset_manifest.get("dataset_version", "unknown")
+    dataset_num_interactions = int(
+        dataset_manifest.get(
+            "num_interactions",
+            dataset_manifest.get("num_train_interactions", len(train)),
+        )
+    )
 
     train = train[
         train["is_known_user"].fillna(True) & train["is_known_movie"].fillna(True)
@@ -308,7 +326,7 @@ def main() -> None:
 
     artifact_dir = save_model(
         model, adjacency, args, user_mapping, movie_mapping,
-        dataset_version, best_epoch, best_ndcg, artifacts_dir,
+        dataset_version, dataset_num_interactions, best_epoch, best_ndcg, artifacts_dir,
     )
 
     print(f"\nModel saved: {artifact_dir}")

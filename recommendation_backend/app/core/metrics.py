@@ -1,4 +1,4 @@
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
 recommendation_request_total = Counter(
     "recommendation_request_total",
@@ -58,7 +58,31 @@ recommendation_feedback_event_total = Counter(
 )
 recommendation_impression_total = Counter(
     "recommendation_impression_total",
-    "Recommendation impressions",
+    "Recommendation viewport exposures (legacy metric name)",
+)
+recommendation_delivery_event_total = Counter(
+    "recommendation_delivery_event_total",
+    "Recommendation delivery telemetry split by served and exposed",
+    ["event_type"],
+)
+recommendation_telemetry_duplicate_total = Counter(
+    "recommendation_telemetry_duplicate_total",
+    "Duplicate recommendation telemetry events ignored by idempotency key",
+    ["event_type"],
+)
+recommendation_telemetry_drop_total = Counter(
+    "recommendation_telemetry_drop_total",
+    "Recommendation telemetry events that could not be persisted",
+    ["event_type"],
+)
+recommendation_model_trained_timestamp = Gauge(
+    "recommendation_model_trained_timestamp",
+    "Unix timestamp of when the active model was trained (0 = unknown). "
+    "Alert on time() - this to detect stale models.",
+)
+recommendation_model_ready = Gauge(
+    "recommendation_model_ready",
+    "Whether a production-loadable recommendation model is active (1=yes, 0=no)",
 )
 
 

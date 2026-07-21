@@ -11,6 +11,22 @@ from app.training_pipeline.io import ensure_dir, write_json
 from app.training_pipeline.split import add_known_mapping_columns, temporal_split_interactions
 
 
+def apply_time_decay(
+    events: pd.DataFrame,
+    now: datetime,
+    half_life_days: float,
+) -> pd.DataFrame:
+    """Exponentially decay event weights by age so recent taste dominates
+    training. half_life_days=0 disables decay (legacy behaviour)."""
+    if half_life_days <= 0 or events.empty:
+        return events
+    timestamps = pd.to_datetime(events["timestamp"], utc=True)
+    age_days = ((now - timestamps).dt.total_seconds() / 86_400).clip(lower=0.0)
+    decayed = events.copy()
+    decayed["event_weight"] = events["event_weight"] * (0.5 ** (age_days / half_life_days))
+    return decayed
+
+
 def build_dataset() -> Path:
     settings = get_settings()
     dataset_dir = ensure_dir(settings.artifacts_dir / "datasets")
@@ -50,6 +66,7 @@ def build_dataset() -> Path:
         rating_rows = rating_rows[rating_rows["event_type"] == "rating"]
         other_rows = raw[~raw["event_type"].isin(["rating", "rating_removed"])]
         raw = pd.concat([other_rows, rating_rows], ignore_index=True)
+        raw = apply_time_decay(raw, datetime.now(UTC), settings.dataset_half_life_days)
         clean = (
             raw.groupby(["user_id", "movie_id"])
             .agg(score=("event_weight", "sum"), last_timestamp=("timestamp", "max"))
@@ -90,8 +107,14 @@ def build_dataset() -> Path:
             "num_users": len(user_mapping),
             "num_movies": len(movie_mapping),
             "num_interactions": int(len(clean)),
+            "split_sizes": {
+                "train": int(len(train)),
+                "val": int(len(val)),
+                "test": int(len(test)),
+            },
+            "half_life_days": settings.dataset_half_life_days,
             "split_strategy": "temporal",
-            "event_weights_version": "v1",
+            "event_weights_version": "v2_time_decay",
             "user_mapping_file": str(dataset_dir / "user_mapping.json"),
             "movie_mapping_file": str(dataset_dir / "movie_mapping.json"),
             "interactions_file": str(interactions_path),

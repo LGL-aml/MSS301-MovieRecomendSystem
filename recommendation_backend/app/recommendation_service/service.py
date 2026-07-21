@@ -11,6 +11,7 @@ from app.core.metrics import (
     recommendation_fallback_total,
     recommendation_filter_drop_total,
     recommendation_graph_latency_seconds,
+    recommendation_telemetry_drop_total,
 )
 from app.event_service.repository import (
     count_positive_events,
@@ -19,6 +20,7 @@ from app.event_service.repository import (
     get_user_history,
 )
 from app.knowledge_graph.graph_reranker import apply_graph_rag_rerank
+from app.model_serving_service.model_registry import model_registry
 from app.model_serving_service.service import score_candidates
 from app.recommendation_service.cache import recommendation_cache, recommendation_cache_key
 from app.recommendation_service.candidate_generators import (
@@ -27,11 +29,14 @@ from app.recommendation_service.candidate_generators import (
     latest_candidates,
     trending_candidates,
 )
+from app.recommendation_service.experiments import assign_variant, exploration_allowed
 from app.recommendation_service.filters import apply_production_filters
-from app.recommendation_service.online_repository import log_impressions_for_response
-from app.recommendation_service.reranker import diversity_rerank, sort_and_limit
+from app.recommendation_service.online_repository import (
+    get_fatigued_movie_ids,
+    log_impressions_for_response,
+)
+from app.recommendation_service.reranker import apply_exploration, diversity_rerank, sort_and_limit
 from app.recommendation_service.trace import create_trace
-from app.model_serving_service.model_registry import model_registry
 from app.shared.movie_client import PhimApiClient
 from app.shared.schemas import MovieMetadata, RecommendationItem, RecommendationResponse
 
@@ -44,6 +49,9 @@ def _safe_log_impressions(db: Session | None, response: RecommendationResponse) 
     try:
         log_impressions_for_response(db, response)
     except Exception as exc:
+        recommendation_telemetry_drop_total.labels(event_type="served").inc(
+            len(response.items)
+        )
         logger.warning("Failed to log recommendation impressions: %s", exc)
 
 
@@ -55,6 +63,10 @@ def home_recommendations(
 ) -> RecommendationResponse:
     settings = get_settings()
     trace = create_trace(user_id=user_id, request_id=request_id)
+    trace.experiment_id = (
+        settings.reco_experiment_name if settings.reco_experiment_enabled else None
+    )
+    trace.experiment_variant = assign_variant(user_id)
     user_event_version = recommendation_cache.get_user_event_version_sync(user_id)
     cache_key = recommendation_cache_key(
         user_id=user_id,
@@ -75,6 +87,15 @@ def home_recommendations(
 
     history = get_user_history(db, user_id, limit=100)
     seen_movie_ids = get_seen_movie_ids(db, user_id) | get_blocked_movie_ids(db, user_id)
+    fatigued_movie_ids = get_fatigued_movie_ids(
+        db,
+        user_id,
+        threshold=settings.reco_fatigue_impressions_threshold,
+        window_days=settings.reco_fatigue_window_days,
+    )
+    if fatigued_movie_ids:
+        seen_movie_ids |= fatigued_movie_ids
+        trace.filters_applied.append("fatigue")
     positive_count = count_positive_events(db, user_id)
 
     if positive_count == 0:
@@ -92,6 +113,7 @@ def home_recommendations(
         trace.num_candidates_after_filter = len(filtered)
         ranked_items = diversity_rerank(filtered, limit)
         ranked_items = _apply_graph_if_enabled(ranked_items, history, trace)
+        ranked_items = _explore_if_enabled(ranked_items, filtered, trace)
         response = RecommendationResponse(
             user_id=user_id,
             items=ranked_items[:limit],
@@ -114,6 +136,7 @@ def home_recommendations(
         trace.num_candidates_after_filter = len(filtered)
         ranked_items = diversity_rerank(filtered, limit)
         ranked_items = _apply_graph_if_enabled(ranked_items, history, trace)
+        ranked_items = _explore_if_enabled(ranked_items, filtered, trace)
         response = RecommendationResponse(
             user_id=user_id,
             items=ranked_items[:limit],
@@ -129,19 +152,21 @@ def home_recommendations(
         ["content_based_history", "covisitation", "trending", "latest"]
     )
     candidate_ids = [movie.movie_id for movie in candidates]
-    model_items = score_candidates(user_id, candidate_ids)
+    enrichment_limit = min(max(limit * 5, 50), 250)
+    model_items = score_candidates(user_id, candidate_ids, limit=enrichment_limit)
     model = model_registry.model
     if model and user_id in model.user_mapping:
         # Always score the in-model catalog for warm users so warm path
         # does not depend on PhimAPI ID overlap with the trained movie set.
         catalog_ids = list(model.movie_mapping.keys())
-        catalog_items = score_candidates(user_id, catalog_ids)
+        catalog_items = score_candidates(user_id, catalog_ids, limit=enrichment_limit)
         by_id = {item.movie_id: item for item in model_items}
         for item in catalog_items:
             existing = by_id.get(item.movie_id)
             if existing is None or item.score > existing.score:
                 by_id[item.movie_id] = item
         model_items = sorted(by_id.values(), key=lambda item: item.score, reverse=True)
+        model_items = model_items[:enrichment_limit]
         if catalog_items and "model_catalog" not in trace.candidate_sources:
             trace.candidate_sources.append("model_catalog")
     if model_items:
@@ -171,6 +196,7 @@ def home_recommendations(
     trace.num_candidates_after_filter = len(filtered)
     ranked_items = diversity_rerank(filtered, limit)
     ranked_items = _apply_graph_if_enabled(ranked_items, history, trace)
+    ranked_items = _explore_if_enabled(ranked_items, filtered, trace)
     response = RecommendationResponse(
         user_id=user_id,
         items=ranked_items[:limit],
@@ -210,7 +236,19 @@ def similar_recommendations(
     limit: int = 20,
     request_id: str | None = None,
 ) -> RecommendationResponse:
+    settings = get_settings()
     trace = create_trace(request_id=request_id, route_type="similar")
+    # Similar-by-movie is user-independent, so it caches extremely well and
+    # shields PhimAPI from one metadata fan-out per detail-page view.
+    cache_key = f"similar:{movie_id}:{trace.model_version or 'no_model'}:{limit}"
+    if settings.recommender_cache_enabled:
+        cached = recommendation_cache.get_sync(cache_key)
+        if cached is not None:
+            recommendation_cache_hit_total.labels(route="similar").inc()
+            cached.trace = trace.finish() | {"cache_hit": True}
+            return cached
+        recommendation_cache_miss_total.labels(route="similar").inc()
+
     embedding_items = _similar_by_embeddings(movie_id, limit=limit * 2)
     if embedding_items:
         trace.candidate_sources.append("movie_embeddings")
@@ -247,6 +285,8 @@ def similar_recommendations(
     trace.num_candidates_after_filter = len(filtered)
     response = RecommendationResponse(items=sort_and_limit(filtered, limit), trace=trace.finish())
     _record_empty_if_needed("similar", response)
+    if response.items:
+        _cache_response(cache_key, response)
     return response
 
 
@@ -259,6 +299,7 @@ def rerank(
     trace = create_trace(user_id=user_id, request_id=request_id, route_type="rerank")
     trace.candidate_sources.append("lightgcn")
     model_items = score_candidates(user_id, candidate_movie_ids)
+    model_items = model_items[: min(max(limit * 3, limit), 100)]
     if model_items:
         enriched = _enrich_model_items(model_items)
         trace.num_candidates_before_filter = len(enriched)
@@ -408,6 +449,26 @@ def _reason_detail(reason: str, movie: MovieMetadata) -> str:
         tags = ", ".join([*movie.genres[:2], *movie.countries[:1]])
         return f"Similar movie candidate based on shared metadata: {tags}."
     return "Recommended by fallback ranking."
+
+
+def _explore_if_enabled(
+    ranked_items: list[RecommendationItem],
+    pool: list[RecommendationItem],
+    trace,
+) -> list[RecommendationItem]:
+    settings = get_settings()
+    if not exploration_allowed(trace.experiment_variant):
+        return ranked_items
+    explored = apply_exploration(
+        ranked_items,
+        pool,
+        epsilon=settings.reco_exploration_epsilon,
+        seed=trace.request_id,
+    )
+    if any(item.reason == "exploration" for item in explored):
+        if "exploration" not in trace.candidate_sources:
+            trace.candidate_sources.append("exploration")
+    return explored
 
 
 def _apply_graph_if_enabled(

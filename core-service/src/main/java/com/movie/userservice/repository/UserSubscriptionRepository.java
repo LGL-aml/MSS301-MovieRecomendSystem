@@ -4,7 +4,9 @@ import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.enums.SubscriptionStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,7 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface UserSubscriptionRepository extends JpaRepository<UserSubscription, UUID> {
+public interface UserSubscriptionRepository extends JpaRepository<UserSubscription, UUID>, JpaSpecificationExecutor<UserSubscription> {
 
     Optional<UserSubscription> findFirstByUserIdAndStatusOrderByEndDateDesc(UUID userId, SubscriptionStatus status);
 
@@ -26,21 +28,19 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
 
     Page<UserSubscription> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
-    /**
-     * Find all active subscriptions that have expired (end_date < now).
-     * Used by the expiry scheduler.
-     */
+    Optional<UserSubscription> findFirstByPaymentTransactionId(UUID paymentTransactionId);
+
     @Query("SELECT s FROM UserSubscription s WHERE s.status = :status AND s.endDate < :now")
     List<UserSubscription> findExpiredSubscriptions(
             @Param("status") SubscriptionStatus status,
             @Param("now") LocalDateTime now);
 
-    /**
-     * Bulk expire subscriptions that have passed their end date.
-     */
     @Modifying
     @Query("UPDATE UserSubscription s SET s.status = 'EXPIRED' WHERE s.status = 'ACTIVE' AND s.endDate < :now")
     int expireOverdueSubscriptions(@Param("now") LocalDateTime now);
+
+    @EntityGraph(attributePaths = {"plan"})
+    List<UserSubscription> findAllByStatus(SubscriptionStatus status);
 
     long countByStatus(SubscriptionStatus status);
 }

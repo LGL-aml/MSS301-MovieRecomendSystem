@@ -36,7 +36,10 @@ public class ApiSyncScheduler {
                     SyncRequestDto request = new SyncRequestDto();
                     request.setMode(SyncMode.INCREMENTAL);
                     request.setFetchDetails(true);
-                    
+                    // Bound scheduled ingest so a stuck/unconfigured pageTo cannot crawl the entire catalog.
+                    request.setPageFrom(1);
+                    request.setPageTo(5);
+
                     apiSyncOrchestrator.triggerSync(source.getId(), request, TriggerType.SCHEDULED, "SYSTEM_SCHEDULER");
                 } catch (Exception e) {
                     log.error("Failed to trigger scheduled sync for source: {}", source.getCode(), e);
