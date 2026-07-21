@@ -2,6 +2,7 @@ package com.movie.userservice.controller;
 
 import com.movie.userservice.dto.request.DeviceRegisterRequest;
 import com.movie.userservice.dto.response.ApiResponse;
+import com.movie.userservice.dto.response.DeviceListResponse;
 import com.movie.userservice.dto.response.UserDeviceResponse;
 import com.movie.userservice.service.UserDeviceService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,14 +20,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/users/devices")
 @RequiredArgsConstructor
-@Tag(name = "Devices", description = "Signed-in device management (max devices per account)")
+@Tag(name = "Devices", description = "Signed-in device management (tier-based max devices)")
 public class UserDeviceController {
 
     private final UserDeviceService deviceService;
@@ -49,8 +49,8 @@ public class UserDeviceController {
     }
 
     @GetMapping
-    @Operation(summary = "List active devices for the current account")
-    public ResponseEntity<ApiResponse<List<UserDeviceResponse>>> list(
+    @Operation(summary = "List active devices plus the account's tier-based device quota")
+    public ResponseEntity<ApiResponse<DeviceListResponse>> list(
             @RequestParam(required = false) String currentDeviceId) {
         return ResponseEntity.ok(ApiResponse.success(deviceService.list(currentDeviceId), "Success"));
     }

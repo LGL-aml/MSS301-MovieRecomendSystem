@@ -20,6 +20,7 @@ import java.util.UUID;
 @Repository
 public interface UserSubscriptionRepository extends JpaRepository<UserSubscription, UUID>, JpaSpecificationExecutor<UserSubscription> {
 
+    @EntityGraph(attributePaths = {"plan"})
     Optional<UserSubscription> findFirstByUserIdAndStatusOrderByEndDateDesc(UUID userId, SubscriptionStatus status);
 
     boolean existsByUserIdAndStatus(UUID userId, SubscriptionStatus status);

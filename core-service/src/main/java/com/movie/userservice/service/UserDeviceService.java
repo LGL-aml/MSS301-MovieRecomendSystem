@@ -1,16 +1,20 @@
 package com.movie.userservice.service;
 
 import com.movie.userservice.dto.request.DeviceRegisterRequest;
+import com.movie.userservice.dto.response.DeviceListResponse;
 import com.movie.userservice.dto.response.UserDeviceResponse;
+import com.movie.userservice.entity.SubscriptionPlan;
 import com.movie.userservice.entity.UserDevice;
+import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.enums.NotificationType;
+import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.UserDeviceRepository;
+import com.movie.userservice.repository.UserSubscriptionRepository;
 import com.movie.userservice.util.JwtUserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,25 +26,31 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Manages devices signed in to an account and enforces the concurrent-device
- * limit (default 3). A device registers itself right after sign-in and
- * heartbeats while in use; the user can revoke devices remotely, which forces
- * that device to sign out on its next status check.
+ * Manages devices signed in to an account and enforces concurrent-device limits
+ * by subscription tier:
+ * <ul>
+ *   <li>Free (no active plan) → 1 device</li>
+ *   <li>VIP → 3 devices</li>
+ *   <li>Premium → 5 devices</li>
+ * </ul>
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class UserDeviceService {
 
-    private final UserDeviceRepository deviceRepository;
-    private final NotificationService notificationService;
+    static final int FREE_MAX_DEVICES = 1;
+    static final int VIP_MAX_DEVICES = 3;
+    static final int PREMIUM_MAX_DEVICES = 5;
 
-    @Value("${app.devices.max-per-account:3}")
-    private int maxDevicesPerAccount;
+    private final UserDeviceRepository deviceRepository;
+    private final UserSubscriptionRepository subscriptionRepository;
+    private final NotificationService notificationService;
 
     /**
      * Register (or refresh) the calling device. Throws DEVICE_LIMIT_REACHED
@@ -109,11 +119,15 @@ public class UserDeviceService {
     }
 
     @Transactional(readOnly = true)
-    public List<UserDeviceResponse> list(String currentDeviceId) {
+    public DeviceListResponse list(String currentDeviceId) {
         UUID accountId = JwtUserContext.getCurrentAccountId();
-        return deviceRepository.findAllByAccountIdAndRevokedFalseOrderByLastActiveAtDesc(accountId).stream()
+        List<UserDeviceResponse> devices = deviceRepository
+                .findAllByAccountIdAndRevokedFalseOrderByLastActiveAtDesc(accountId).stream()
                 .map(device -> toResponse(device, currentDeviceId))
                 .toList();
+        int maxDevices = resolveMaxDevices(accountId);
+        String planTier = resolvePlanTier(accountId);
+        return new DeviceListResponse(devices, maxDevices, devices.size(), planTier);
     }
 
     /** Revoke a device by its DB id. The revoked device signs out on its next heartbeat. */
@@ -170,12 +184,66 @@ public class UserDeviceService {
     }
 
     private void ensureCapacity(UUID accountId) {
+        int maxDevices = resolveMaxDevices(accountId);
         long activeDevices = deviceRepository.countByAccountIdAndRevokedFalse(accountId);
-        if (activeDevices >= maxDevicesPerAccount) {
+        if (activeDevices >= maxDevices) {
             throw new AppException(ErrorCode.DEVICE_LIMIT_REACHED,
-                    "Tài khoản chỉ được đăng nhập tối đa " + maxDevicesPerAccount
-                            + " thiết bị. Vui lòng đăng xuất bớt thiết bị trong phần Quản lý thiết bị.");
+                    "Tài khoản chỉ được đăng nhập tối đa " + maxDevices
+                            + " thiết bị (" + resolvePlanTier(accountId) + "). "
+                            + "Vui lòng đăng xuất bớt thiết bị trong phần Quản lý thiết bị.");
         }
+    }
+
+    /**
+     * Free → 1, VIP → 3, Premium → 5. Resolved from active plan slug
+     * ({@code premium-*}, {@code vip-*}); no active plan means Free.
+     */
+    int resolveMaxDevices(UUID accountId) {
+        return findActivePlan(accountId)
+                .map(SubscriptionPlan::getSlug)
+                .map(UserDeviceService::maxDevicesForPlanSlug)
+                .orElse(FREE_MAX_DEVICES);
+    }
+
+    String resolvePlanTier(UUID accountId) {
+        return findActivePlan(accountId)
+                .map(SubscriptionPlan::getSlug)
+                .map(UserDeviceService::tierForPlanSlug)
+                .orElse("FREE");
+    }
+
+    private Optional<SubscriptionPlan> findActivePlan(UUID accountId) {
+        return subscriptionRepository
+                .findFirstByUserIdAndStatusOrderByEndDateDesc(accountId, SubscriptionStatus.ACTIVE)
+                .map(UserSubscription::getPlan);
+    }
+
+    static int maxDevicesForPlanSlug(String slug) {
+        if (slug == null || slug.isBlank()) {
+            return FREE_MAX_DEVICES;
+        }
+        String normalized = slug.toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("premium")) {
+            return PREMIUM_MAX_DEVICES;
+        }
+        if (normalized.startsWith("vip")) {
+            return VIP_MAX_DEVICES;
+        }
+        return FREE_MAX_DEVICES;
+    }
+
+    static String tierForPlanSlug(String slug) {
+        if (slug == null || slug.isBlank()) {
+            return "FREE";
+        }
+        String normalized = slug.toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("premium")) {
+            return "PREMIUM";
+        }
+        if (normalized.startsWith("vip")) {
+            return "VIP";
+        }
+        return "FREE";
     }
 
     private void notifyNewDevice(UUID accountId, String deviceName) {
