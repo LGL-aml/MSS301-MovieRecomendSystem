@@ -92,7 +92,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         // Create payment transaction
         String orderCode = "SUB-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
-        String paymentMethod = configuredPaymentMethod();
+        String paymentMethod = resolvePaymentMethod(request.getPaymentMethod());
         PaymentTransaction transaction = PaymentTransaction.builder()
                 .userId(userId)
                 .planId(plan.getId())
@@ -141,6 +141,9 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             gatewayTxId = rawParams.get("vnp_TransactionNo");
             String responseCode = rawParams.get("vnp_ResponseCode");
             status = "00".equals(responseCode) ? "SUCCESS" : "FAILED";
+        } else if (gatewayTxId == null && rawParams != null) {
+            // Stripe Checkout returns session_id on the return URL
+            gatewayTxId = rawParams.get("session_id");
         }
 
         if (orderCode == null || orderCode.isEmpty()) {
@@ -151,18 +154,32 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .findByOrderCode(orderCode)
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FAILED));
 
-        if (transaction.getStatus() == PaymentStatus.SUCCESS) {
-            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+        // Idempotent: gateway return/IPN may hit twice — treat terminal states as done.
+        if (transaction.getStatus() == PaymentStatus.SUCCESS
+                || transaction.getStatus() == PaymentStatus.FAILED
+                || transaction.getStatus() == PaymentStatus.REFUNDED) {
+            log.info("Payment callback ignored — order {} already {}", orderCode, transaction.getStatus());
+            return;
         }
 
         // Resolve payment service
         PaymentService selectedPaymentService = getPaymentService(transaction.getPaymentMethod());
 
-        // Verify callback signature with gateway
-        Map<String, String> params = rawParams != null ? rawParams : Map.of(
-                "orderCode", orderCode,
-                "status", status
-        );
+        // Verify callback signature with gateway (pass all raw query params for Stripe session_id / VNPay hash)
+        Map<String, String> params;
+        if (rawParams != null && !rawParams.isEmpty()) {
+            params = rawParams;
+        } else {
+            params = new java.util.HashMap<>();
+            params.put("orderCode", orderCode);
+            if (status != null) {
+                params.put("status", status);
+            }
+            if (gatewayTxId != null) {
+                params.put("session_id", gatewayTxId);
+                params.put("gatewayTransactionId", gatewayTxId);
+            }
+        }
         boolean verified = selectedPaymentService.verifyCallback(params);
 
         if (verified && "SUCCESS".equalsIgnoreCase(status)) {
@@ -194,7 +211,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                         "Kích hoạt gói thành công",
                         "Gói " + subscription.getPlan().getName() + " đã được kích hoạt, hiệu lực đến "
                                 + subscription.getEndDate().toLocalDate() + ".",
-                        "/goi-cua-toi");
+                        "/tai-khoan?tab=billing");
             }
         } else {
             transaction.setStatus(PaymentStatus.FAILED);
@@ -203,7 +220,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                     "Thanh toán không thành công",
                     "Giao dịch " + transaction.getOrderCode() + " chưa được xử lý thành công. "
                             + "Vui lòng thử lại hoặc chọn phương thức thanh toán khác.",
-                    "/premium");
+                    "/subcription");
 
             // Cancel the pending subscription
             subscriptionRepository
@@ -359,6 +376,23 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 : configuredPaymentProvider.trim().toUpperCase();
         if (method.isBlank()) {
             throw new AppException(ErrorCode.PAYMENT_FAILED, "Cổng thanh toán chưa được cấu hình");
+        }
+        if ("MOCK".equals(method) && !mockPaymentEnabled) {
+            throw new AppException(
+                    ErrorCode.PAYMENT_FAILED,
+                    "Cổng thanh toán thử nghiệm đã bị vô hiệu hóa");
+        }
+        return method;
+    }
+
+    /** Prefer the client-selected gateway when valid; otherwise fall back to server default. */
+    private String resolvePaymentMethod(String requested) {
+        if (requested == null || requested.isBlank()) {
+            return configuredPaymentMethod();
+        }
+        String method = requested.trim().toUpperCase();
+        if (!method.equals("VNPAY") && !method.equals("STRIPE") && !method.equals("MOCK")) {
+            throw new AppException(ErrorCode.PAYMENT_FAILED, "Phương thức thanh toán không hỗ trợ");
         }
         if ("MOCK".equals(method) && !mockPaymentEnabled) {
             throw new AppException(

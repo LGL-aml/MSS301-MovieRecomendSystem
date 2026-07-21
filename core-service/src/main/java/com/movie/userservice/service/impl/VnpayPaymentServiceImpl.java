@@ -60,6 +60,7 @@ public class VnpayPaymentServiceImpl implements PaymentService {
         LocalDateTime now = LocalDateTime.now();
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
         String createDate = now.format(formatter);
+        String expireDate = now.plusMinutes(15).format(formatter);
 
         Map<String, String> vnpParams = new HashMap<>();
         vnpParams.put("vnp_Version", VNP_VERSION);
@@ -72,8 +73,9 @@ public class VnpayPaymentServiceImpl implements PaymentService {
         vnpParams.put("vnp_OrderType", VNP_ORDER_TYPE);
         vnpParams.put("vnp_Locale", VNP_LOCALE);
         vnpParams.put("vnp_ReturnUrl", returnUrl);
-        vnpParams.put("vnp_IpAddr", "127.0.0.1"); // Default local IP
+        vnpParams.put("vnp_IpAddr", "127.0.0.1");
         vnpParams.put("vnp_CreateDate", createDate);
+        vnpParams.put("vnp_ExpireDate", expireDate);
 
         // Sort parameters alphabetically
         List<String> fieldNames = new ArrayList<>(vnpParams.keySet());
@@ -146,11 +148,17 @@ public class VnpayPaymentServiceImpl implements PaymentService {
         boolean isMatch = calculatedSecureHash.equalsIgnoreCase(incomingSecureHash);
         if (!isMatch) {
             log.warn("[VNPAY] Signature validation failed");
-        } else {
-            log.info("[VNPAY] Signature validation succeeded");
+            return false;
         }
-        
-        return isMatch;
+
+        String responseCode = params.get("vnp_ResponseCode");
+        if (responseCode != null && !"00".equals(responseCode)) {
+            log.info("[VNPAY] Signature OK but response code={} — treating as unpaid", responseCode);
+            return false;
+        }
+
+        log.info("[VNPAY] Signature validation succeeded");
+        return true;
     }
 
     @Override
