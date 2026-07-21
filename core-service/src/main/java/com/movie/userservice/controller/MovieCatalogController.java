@@ -3,6 +3,7 @@ package com.movie.userservice.controller;
 import com.movie.userservice.dto.response.ApiResponse;
 import com.movie.userservice.dto.response.CatalogMovieListResponse;
 import com.movie.userservice.dto.response.CatalogMoviePageResponse;
+import com.movie.userservice.dto.response.MovieSearchSuggestionResponse;
 import com.movie.userservice.dto.response.CatalogMovieResponse;
 import com.movie.userservice.dto.response.CatalogMovieTaxonomyResponse;
 import com.movie.userservice.service.MovieCatalogService;
@@ -106,11 +107,25 @@ public class MovieCatalogController {
             @RequestParam(required = false) String type,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "24") int limit,
-            @RequestParam(defaultValue = "modified.time") String sortField,
-            @RequestParam(defaultValue = "desc") String sortType
+            @RequestParam(defaultValue = "relevance") String sortField,
+            @RequestParam(defaultValue = "desc") String sortType,
+            @RequestParam(required = false) String sessionId
     ) {
         return ResponseEntity.ok(ApiResponse.success(
-                movieCatalogService.searchMovies(keyword, category, country, year, lang, type, page, limit, sortField, sortType),
+                movieCatalogService.searchMovies(keyword, category, country, year, lang, type, page, limit,
+                        sortField, sortType, sessionId),
+                "Success"
+        ));
+    }
+
+    @GetMapping("/search/suggestions")
+    @Operation(summary = "Type-ahead movie suggestions ranked by relevance")
+    public ResponseEntity<ApiResponse<List<MovieSearchSuggestionResponse>>> searchSuggestions(
+            @RequestParam(name = "q") String query,
+            @RequestParam(defaultValue = "8") int limit
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                movieCatalogService.searchSuggestions(query, limit),
                 "Success"
         ));
     }

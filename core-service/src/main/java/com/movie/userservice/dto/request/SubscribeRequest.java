@@ -16,8 +16,4 @@ public class SubscribeRequest {
 
     @NotNull(message = "Plan ID is required")
     private UUID planId;
-
-    /** Payment method identifier, e.g. "VNPAY", "MOMO", "STRIPE", "MOCK" */
-    @Builder.Default
-    private String paymentMethod = "MOCK";
 }

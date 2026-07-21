@@ -13,9 +13,18 @@ import org.springframework.stereotype.Repository;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.List;
 
 @Repository
 public interface MovieRepository extends JpaRepository<Movie, UUID>, JpaSpecificationExecutor<Movie> {
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    @Query("select distinct m from Movie m where m.id = :id")
+    Optional<Movie> findSearchDocumentById(@Param("id") UUID id);
+
+    @EntityGraph(attributePaths = {"categories", "countries"})
+    @Query("select distinct m from Movie m order by m.id")
+    List<Movie> findAllSearchDocuments();
 
     @EntityGraph(attributePaths = {"categories", "countries"})
     Page<Movie> findAllByIsVisibleTrueOrderByReleaseRankDesc(Pageable pageable);

@@ -4,7 +4,7 @@
   "tags": ["lauphim", "business"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "time": { "from": "now-6h", "to": "now" },
   "templating": { "list": [] },
@@ -92,6 +92,41 @@
         { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "lauphim_revenue_vnd", "legendFormat": "Doanh thu (VND)" },
         { "refId": "B", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "lauphim_subscriptions_active", "legendFormat": "Gói hoạt động" }
       ]
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Search index ready",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none" },
+      "targets": [{ "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "lauphim_search_index_ready" }]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Search requests / giây",
+      "gridPos": { "h": 8, "w": 6, "x": 6, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum(rate(lauphim_search_requests_total[5m])) by (outcome)", "legendFormat": "{{outcome}}" }]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Search p95 latency",
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "histogram_quantile(0.95, sum(rate(lauphim_search_duration_seconds_bucket[5m])) by (le))" }]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Search không có kết quả",
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 17 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum(rate(lauphim_search_zero_results_total[5m]))" }]
     }
   ]
 }

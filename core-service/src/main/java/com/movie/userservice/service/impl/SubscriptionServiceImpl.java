@@ -25,6 +25,7 @@ import com.movie.userservice.service.PaymentService;
 import com.movie.userservice.service.SubscriptionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,6 +53,12 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     private final ObjectMapper objectMapper;
     private final NotificationService notificationService;
     private final AuditService auditService;
+
+    @Value("${app.payment.provider:STRIPE}")
+    private String configuredPaymentProvider;
+
+    @Value("${app.payment.mock-enabled:false}")
+    private boolean mockPaymentEnabled;
 
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -85,13 +92,14 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         // Create payment transaction
         String orderCode = "SUB-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
+        String paymentMethod = configuredPaymentMethod();
         PaymentTransaction transaction = PaymentTransaction.builder()
                 .userId(userId)
                 .planId(plan.getId())
                 .orderCode(orderCode)
                 .amount(plan.getPrice())
                 .currency(plan.getCurrency())
-                .paymentMethod(request.getPaymentMethod())
+                .paymentMethod(paymentMethod)
                 .status(PaymentStatus.PENDING)
                 .build();
 
@@ -113,7 +121,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         log.info("Created subscription order {} for user {} with plan {}", orderCode, userId, plan.getName());
 
         // Resolve correct payment service (Strategy pattern)
-        PaymentService selectedPaymentService = getPaymentService(request.getPaymentMethod());
+        PaymentService selectedPaymentService = getPaymentService(paymentMethod);
 
         // Initiate payment with gateway
         return selectedPaymentService.createPayment(transaction);
@@ -314,9 +322,31 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     private PaymentService getPaymentService(String method) {
+        if ("MOCK".equalsIgnoreCase(method) && !mockPaymentEnabled) {
+            throw new AppException(
+                    ErrorCode.PAYMENT_FAILED,
+                    "Cổng thanh toán thử nghiệm đã bị vô hiệu hóa");
+        }
         return paymentServices.stream()
                 .filter(ps -> ps.getPaymentMethod().equalsIgnoreCase(method))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unsupported payment method: " + method));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.PAYMENT_FAILED,
+                        "Cổng thanh toán chưa sẵn sàng"));
+    }
+
+    private String configuredPaymentMethod() {
+        String method = configuredPaymentProvider == null
+                ? ""
+                : configuredPaymentProvider.trim().toUpperCase();
+        if (method.isBlank()) {
+            throw new AppException(ErrorCode.PAYMENT_FAILED, "Cổng thanh toán chưa được cấu hình");
+        }
+        if ("MOCK".equals(method) && !mockPaymentEnabled) {
+            throw new AppException(
+                    ErrorCode.PAYMENT_FAILED,
+                    "Cổng thanh toán thử nghiệm đã bị vô hiệu hóa");
+        }
+        return method;
     }
 }

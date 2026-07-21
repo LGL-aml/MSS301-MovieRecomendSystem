@@ -32,7 +32,7 @@ public class StripePaymentServiceImpl implements PaymentService {
 
         if (secretKey == null || secretKey.isBlank()) {
             throw new AppException(ErrorCode.PAYMENT_FAILED,
-                    "Stripe chưa được cấu hình (STRIPE_SECRET_KEY trống). Dùng MOCK trên môi trường local.");
+                    "Cổng thanh toán hiện chưa sẵn sàng");
         }
 
         // Set Stripe API Key
@@ -86,7 +86,7 @@ public class StripePaymentServiceImpl implements PaymentService {
                     .orderCode(transaction.getOrderCode())
                     .paymentUrl(session.getUrl())
                     .paymentMethod(getPaymentMethod())
-                    .message("Stripe payment checkout session created successfully")
+                    .message("Payment checkout initialized successfully")
                     .build();
 
         } catch (AppException e) {
@@ -94,7 +94,7 @@ public class StripePaymentServiceImpl implements PaymentService {
         } catch (Exception e) {
             log.error("[STRIPE] Failed to create checkout session for order: {}", transaction.getOrderCode(), e);
             throw new AppException(ErrorCode.PAYMENT_FAILED,
-                    "Không khởi tạo được thanh toán Stripe: " + e.getMessage());
+                    "Không khởi tạo được thanh toán. Vui lòng thử lại sau");
         }
     }
 

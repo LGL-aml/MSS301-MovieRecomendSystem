@@ -108,6 +108,7 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         } catch (Exception e) {
             log.error("Fatal error in sync run {}", syncRunId, e);
             run.setStatus(SyncStatus.FAILED);
+            run.setErrorSummary(e.getMessage());
             
             source.setLastFailedSyncAt(LocalDateTime.now());
             source.setLastErrorMessage(e.getMessage());
@@ -225,9 +226,15 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         
         // Map Categories (normalize KKPhim "hoat-hinh" onto local "anime" seed slug)
         Set<MovieCategory> categories = new LinkedHashSet<>();
+        Set<String> categorySlugsSeen = new HashSet<>();
         if (detail.getCategory() != null) {
             for (KkPhimTaxonomyDto catDto : detail.getCategory()) {
                 String categorySlug = normalizeCategorySlug(catDto.getSlug());
+                // Repository calls return detached instances because a full page sync is not one
+                // transaction. Deduplicate on the stable key before building the many-to-many set.
+                if (!categorySlugsSeen.add(categorySlug)) {
+                    continue;
+                }
                 String categoryName = "anime".equals(categorySlug) && "hoat-hinh".equals(catDto.getSlug())
                         ? "Anime"
                         : catDto.getName();
@@ -244,8 +251,12 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         
         // Map Countries
         Set<MovieCountry> countries = new LinkedHashSet<>();
+        Set<String> countrySlugsSeen = new HashSet<>();
         if (detail.getCountry() != null) {
             for (KkPhimTaxonomyDto countDto : detail.getCountry()) {
+                if (!countrySlugsSeen.add(countDto.getSlug())) {
+                    continue;
+                }
                 MovieCountry count = countryRepository.findBySlug(countDto.getSlug()).orElseGet(() -> {
                     MovieCountry newCount = new MovieCountry();
                     newCount.setSlug(countDto.getSlug());

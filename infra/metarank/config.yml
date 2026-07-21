@@ -1,0 +1,76 @@
+features:
+  # Upstream score from Meilisearch (lexical/hybrid candidate retrieval).
+  - name: relevancy
+    type: number
+    scope: item
+    field: ranking.relevancy
+
+  # Learns position bias during training and neutralizes it at inference.
+  - name: position
+    type: position
+    position: 5
+
+  - name: popularity
+    type: number
+    scope: item
+    field: ranking.popularity
+
+  - name: release_rank
+    type: number
+    scope: item
+    field: ranking.release_rank
+
+  - name: release_year
+    type: number
+    scope: item
+    field: ranking.release_year
+
+models:
+  search:
+    type: lambdamart
+    backend:
+      type: xgboost
+      iterations: 100
+      seed: 42
+    weights:
+      click: 1
+      play: 3
+    features:
+      - relevancy
+      - position
+      - popularity
+      - release_rank
+      - release_year
+    selector:
+      rankingField: source
+      value: search
+
+state:
+  type: redis
+  host: redis
+  port: 6379
+  format: binary
+  db:
+    state: 8
+    values: 9
+    rankings: 10
+    models: 11
+
+train:
+  type: redis
+  host: redis
+  port: 6379
+  format: binary
+  db: 12
+
+api:
+  host: 0.0.0.0
+  port: 8080
+
+core:
+  clickthrough:
+    maxParallelSessions: 10000
+    maxSessionLength: 5m
+  tracking:
+    analytics: false
+    errors: false

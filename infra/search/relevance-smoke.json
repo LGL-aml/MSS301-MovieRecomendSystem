@@ -1,0 +1,22 @@
+[
+  {
+    "query": "xanh tham",
+    "relevant": ["xanh-tham-phan-1", "xanh-tham-phan-2", "xanh-tham-phan-3"]
+  },
+  {
+    "query": "grand blu",
+    "relevant": ["xanh-tham-phan-1", "xanh-tham-phan-2", "xanh-tham-phan-3"]
+  },
+  {
+    "query": "worst neighbr",
+    "relevant": ["nguoi-hang-xom-toi-te-nhat"]
+  },
+  {
+    "query": "yuma uchida",
+    "relevant": ["xanh-tham-phan-1", "xanh-tham-phan-2"]
+  },
+  {
+    "query": "bac si dao hoang",
+    "relevant": ["bac-si-dao-hoang"]
+  }
+]
