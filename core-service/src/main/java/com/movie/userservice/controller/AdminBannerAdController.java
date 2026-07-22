@@ -3,22 +3,30 @@ package com.movie.userservice.controller;
 import com.movie.userservice.dto.response.ApiResponse;
 import com.movie.userservice.entity.BannerAd;
 import com.movie.userservice.repository.BannerAdRepository;
+import com.movie.userservice.service.FileUploadService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/admin/banners")
 @RequiredArgsConstructor
+@CrossOrigin(origins = "*", allowedHeaders = "*")
 @Tag(name = "Admin Banner Ads", description = "Admin endpoints for banner ads")
 public class AdminBannerAdController {
 
     private final BannerAdRepository bannerAdRepository;
+    private final FileUploadService fileUploadService;
 
     @GetMapping
     @Operation(summary = "List all banner ads")
@@ -26,22 +34,62 @@ public class AdminBannerAdController {
         return ResponseEntity.ok(ApiResponse.success(bannerAdRepository.findAll(), "Success"));
     }
 
-    @PostMapping
-    @Operation(summary = "Create a new banner ad")
-    public ResponseEntity<ApiResponse<BannerAd>> create(@RequestBody BannerAd bannerAd) {
-        return ResponseEntity.ok(ApiResponse.success(bannerAdRepository.save(bannerAd), "Created"));
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Create a new banner ad with image upload")
+    public ResponseEntity<ApiResponse<BannerAd>> create(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("targetUrl") String targetUrl,
+            @RequestParam(value = "isActive", defaultValue = "true") boolean isActive,
+            @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
+            @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
+        
+        try {
+            String imageUrl = fileUploadService.uploadFile(file);
+            BannerAd bannerAd = BannerAd.builder()
+                    .imageUrl(imageUrl)
+                    .targetUrl(targetUrl)
+                    .isActive(isActive)
+                    .startDate(startDate)
+                    .endDate(endDate)
+                    .build();
+            return ResponseEntity.ok(ApiResponse.success(bannerAdRepository.save(bannerAd), "Created"));
+        } catch (IOException e) {
+            return ResponseEntity.internalServerError().body(ApiResponse.<BannerAd>error("Failed to upload image: " + e.getMessage()));
+        }
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Update an existing banner ad")
-    public ResponseEntity<ApiResponse<BannerAd>> update(@PathVariable UUID id, @RequestBody BannerAd bannerDetails) {
+    public ResponseEntity<ApiResponse<BannerAd>> update(
+            @PathVariable UUID id,
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "targetUrl", required = false) String targetUrl,
+            @RequestParam(value = "isActive", required = false) Boolean isActive,
+            @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
+            @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
+        
         return bannerAdRepository.findById(id).map(existing -> {
-            existing.setImageUrl(bannerDetails.getImageUrl());
-            existing.setTargetUrl(bannerDetails.getTargetUrl());
-            existing.setActive(bannerDetails.isActive());
-            existing.setStartDate(bannerDetails.getStartDate());
-            existing.setEndDate(bannerDetails.getEndDate());
-            return ResponseEntity.ok(ApiResponse.success(bannerAdRepository.save(existing), "Updated"));
+            try {
+                if (file != null && !file.isEmpty()) {
+                    String imageUrl = fileUploadService.uploadFile(file);
+                    existing.setImageUrl(imageUrl);
+                }
+                if (targetUrl != null) {
+                    existing.setTargetUrl(targetUrl);
+                }
+                if (isActive != null) {
+                    existing.setActive(isActive);
+                }
+                if (startDate != null) {
+                    existing.setStartDate(startDate);
+                }
+                if (endDate != null) {
+                    existing.setEndDate(endDate);
+                }
+                return ResponseEntity.ok(ApiResponse.success(bannerAdRepository.save(existing), "Updated"));
+            } catch (IOException e) {
+                return ResponseEntity.internalServerError().body(ApiResponse.<BannerAd>error("Failed to upload image: " + e.getMessage()));
+            }
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
 

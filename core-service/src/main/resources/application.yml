@@ -5,6 +5,11 @@ spring:
   application:
     name: core-service
 
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
   cloud:
     vault:
       enabled: ${SPRING_CLOUD_VAULT_ENABLED:false}
@@ -137,3 +142,9 @@ management:
   endpoint:
     health:
       show-details: always
+
+cloudinary:
+  cloud-name: ${CLOUDINARY_CLOUD_NAME:kbty06id}
+  api-key: ${CLOUDINARY_API_KEY:296894547338671}
+  api-secret: ${CLOUDINARY_API_SECRET:c9Rsld7Rmodszm9ynVGY7KBvBvI}
+  folder-prefix: ${CLOUDINARY_FOLDER_PREFIX:lauphim/catalog}
