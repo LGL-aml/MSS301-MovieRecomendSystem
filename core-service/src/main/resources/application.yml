@@ -19,6 +19,18 @@ spring:
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8082/realms/lauphim-realm}
           jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8082/realms/lauphim-realm/protocol/openid-connect/certs}
 
+  mail:
+    host: ${SPRING_MAIL_HOST:smtp.gmail.com}
+    port: ${SPRING_MAIL_PORT:587}
+    username: ${SPRING_MAIL_USERNAME:tinntse181711@fpt.edu.vn}
+    password: ${SPRING_MAIL_PASSWORD:ihpe adfv jtmy avuz}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
   datasource:
     url: jdbc:postgresql://localhost:5432/moviedb
     username: root
@@ -87,7 +99,8 @@ app:
       timeout-ms: ${METARANK_TIMEOUT_MS:350}
   subscription:
     free-episode-limit: 2
-    expiry-check-cron: "0 0 2 * * *"  
+    expiring-soon-days: ${SUBSCRIPTION_EXPIRING_SOON_DAYS:3}
+    expiry-check-cron: ${SUBSCRIPTION_EXPIRY_CHECK_CRON:*/10 * * * * *}
   sync:
     fixed-delay: ${API_SYNC_SCHEDULER_TICK_MS:60000}
     stuck-timeout-minutes: ${API_SYNC_STUCK_TIMEOUT_MINUTES:120}
@@ -109,6 +122,7 @@ app:
       publishable-key: ${STRIPE_PUBLISHABLE_KEY:sk_test_51TuSj4PFEBAKdTmxpTuc4uHxcOJ1VoVCfZxoKiG6EohuPbbGtJ4f6XsCeW7ZqCPuvv3b5o6kUAQjG53hM3aVVypi00rpHbT1fu}
       return-url: ${STRIPE_RETURN_URL:http://localhost:3000/api/subscriptions/payment-callback}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+
   stream:
     base-url: ${STREAM_BASE_URL:http://localhost:8080/api/stream}
     allowed-origins: ${STREAM_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081,http://localhost:63342}
