@@ -176,6 +176,7 @@ class SubscriptionPaymentSecurityTest {
         assertEquals(PaymentStatus.SUCCESS, transaction.getStatus());
         assertEquals("pi_test_secure", transaction.getGatewayTransactionId());
         assertEquals(SubscriptionStatus.ACTIVE, pending.getStatus());
+        assertEquals(true, pending.isAutoRenew());
         verify(paymentTransactionRepository).save(transaction);
         verify(subscriptionRepository).save(pending);
     }
@@ -204,5 +205,61 @@ class SubscriptionPaymentSecurityTest {
                 "pi_test_wrong"));
 
         verify(paymentTransactionRepository, never()).save(transaction);
+    }
+
+    @Test
+    void cancelSetsAutoRenewFalseAndKeepsActiveUntilEndDate() {
+        SubscriptionPlan plan = SubscriptionPlan.builder()
+                .id(planId)
+                .name("Gói 1 Tháng")
+                .slug("premium-1-month")
+                .build();
+        UserSubscription activeSub = UserSubscription.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .plan(plan)
+                .status(SubscriptionStatus.ACTIVE)
+                .startDate(java.time.LocalDateTime.now().minusDays(5))
+                .endDate(java.time.LocalDateTime.now().plusDays(25))
+                .autoRenew(true)
+                .build();
+
+        when(subscriptionRepository.findEffectiveSubscription(any(), any()))
+                .thenReturn(Optional.of(activeSub));
+
+        var response = service.cancel(userId);
+
+        assertEquals(false, activeSub.isAutoRenew());
+        assertEquals(SubscriptionStatus.ACTIVE, activeSub.getStatus());
+        assertEquals(false, response.isAutoRenew());
+        assertEquals(true, response.isActive());
+        verify(subscriptionRepository).save(activeSub);
+    }
+
+    @Test
+    void setAutoRenewCanBeToggledToTrueOrFalse() {
+        SubscriptionPlan plan = SubscriptionPlan.builder()
+                .id(planId)
+                .name("Gói 1 Tháng")
+                .slug("premium-1-month")
+                .build();
+        UserSubscription activeSub = UserSubscription.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .plan(plan)
+                .status(SubscriptionStatus.ACTIVE)
+                .startDate(java.time.LocalDateTime.now().minusDays(5))
+                .endDate(java.time.LocalDateTime.now().plusDays(25))
+                .autoRenew(false)
+                .build();
+
+        when(subscriptionRepository.findEffectiveSubscription(any(), any()))
+                .thenReturn(Optional.of(activeSub));
+
+        var response = service.setAutoRenew(userId, true);
+
+        assertEquals(true, activeSub.isAutoRenew());
+        assertEquals(true, response.isAutoRenew());
+        verify(subscriptionRepository).save(activeSub);
     }
 }

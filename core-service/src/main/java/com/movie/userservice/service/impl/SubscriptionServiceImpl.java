@@ -150,7 +150,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .status(SubscriptionStatus.PENDING)
                 .startDate(now)
                 .endDate(now.plusMonths(plan.getDurationMonths()))
-                .autoRenew(false)
+                .autoRenew(true)
                 .paymentTransactionId(transaction.getId())
                 .build();
 
@@ -325,7 +325,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         subscription.setStatus(SubscriptionStatus.ACTIVE);
         subscription.setStartDate(now);
         subscription.setEndDate(periodStart.plusMonths(subscription.getPlan().getDurationMonths()));
-        subscription.setAutoRenew(false);
+        subscription.setAutoRenew(true);
         subscriptionRepository.save(subscription);
 
         log.info("Subscription activated for user {} until {}", transaction.getUserId(), subscription.getEndDate());
@@ -420,10 +420,6 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     @Override
     @Transactional
     public UserSubscriptionResponse setAutoRenew(UUID userId, boolean enabled) {
-        if (enabled) {
-            throw new AppException(ErrorCode.PAYMENT_FAILED,
-                    "Gia hạn tự động chưa được hỗ trợ. Vui lòng gia hạn thủ công khi gói sắp hết hạn.");
-        }
         UserSubscription sub = subscriptionRepository
                 .findEffectiveSubscription(userId, LocalDateTime.now())
                 .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
