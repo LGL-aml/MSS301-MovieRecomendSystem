@@ -14,4 +14,5 @@ public class AdminUserStatsResponse {
     private long active;
     private long inactive;
     private long banned;
+    private long disabled;
 }
