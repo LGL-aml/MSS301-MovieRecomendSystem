@@ -82,6 +82,8 @@ class MovieAdminLifecycleServiceTest {
 
     @Test
     void publishMakesReadyMovieVisible() {
+        movie.setVisible(false);
+        movie.setLifecycleStatus(ContentLifecycleStatus.READY);
         when(movieRepository.findById(movie.getId())).thenReturn(Optional.of(movie));
         when(episodeRepository.countByMovieIdAndIsActiveTrue(movie.getId())).thenReturn(1L);
         when(episodeRepository.countPlayableByMovieId(movie.getId())).thenReturn(1L);
