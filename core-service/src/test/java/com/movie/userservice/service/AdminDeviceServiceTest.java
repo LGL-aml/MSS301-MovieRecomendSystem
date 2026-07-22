@@ -5,6 +5,7 @@ import com.movie.userservice.entity.UserDevice;
 import com.movie.userservice.entity.UserProfile;
 import com.movie.userservice.repository.UserDeviceRepository;
 import com.movie.userservice.repository.UserProfileRepository;
+import com.movie.userservice.service.impl.AdminDeviceServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,7 +42,7 @@ class AdminDeviceServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AdminDeviceService(
+        service = new AdminDeviceServiceImpl(
                 deviceRepository,
                 userProfileRepository,
                 userDeviceService,
