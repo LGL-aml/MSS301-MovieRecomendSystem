@@ -5,6 +5,7 @@ import com.movie.userservice.dto.request.UpdateApiSourceRequest;
 import com.movie.userservice.dto.response.ApiSourceResponse;
 import com.movie.userservice.dto.response.ApiSourceOperationsResponse;
 import com.movie.userservice.entity.ApiSyncError;
+import com.movie.userservice.entity.ApiSyncItemResult;
 import com.movie.userservice.entity.ApiSyncRun;
 import com.movie.userservice.enums.TriggerType;
 import com.movie.userservice.service.ApiSourceService;
@@ -99,6 +100,13 @@ public class ApiAdminController {
     public ResponseEntity<Page<ApiSyncError>> getSyncRunErrors(
             @PathVariable UUID id, @PathVariable UUID runId, Pageable pageable) {
         return ResponseEntity.ok(apiSourceService.getSyncErrorsByRun(id, runId, pageable));
+    }
+
+    @GetMapping("/{id}/sync-runs/{runId}/items")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Page<ApiSyncItemResult>> getSyncRunItems(
+            @PathVariable UUID id, @PathVariable UUID runId, Pageable pageable) {
+        return ResponseEntity.ok(apiSourceService.getSyncItemResultsByRun(id, runId, pageable));
     }
 
     @GetMapping("/{id}/sync-errors")

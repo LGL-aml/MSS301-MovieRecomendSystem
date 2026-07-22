@@ -6,6 +6,7 @@ import com.movie.userservice.dto.response.ApiSourceResponse;
 import com.movie.userservice.dto.response.ApiSourceOperationsResponse;
 import com.movie.userservice.entity.ApiSource;
 import com.movie.userservice.entity.ApiSyncError;
+import com.movie.userservice.entity.ApiSyncItemResult;
 import com.movie.userservice.entity.ApiSyncRun;
 import com.movie.userservice.enums.EndpointVersion;
 import com.movie.userservice.enums.HealthStatus;
@@ -43,6 +44,7 @@ public class ApiSourceServiceImpl implements ApiSourceService {
     private final ApiSourceRepository apiSourceRepository;
     private final com.movie.userservice.repository.ApiSyncRunRepository apiSyncRunRepository;
     private final com.movie.userservice.repository.ApiSyncErrorRepository apiSyncErrorRepository;
+    private final com.movie.userservice.repository.ApiSyncItemResultRepository apiSyncItemResultRepository;
     private final com.movie.userservice.repository.MovieRepository movieRepository;
     private final KkPhimApiClient kkPhimApiClient;
     private final ApiSyncAutoPolicy autoPolicy;
@@ -131,6 +133,13 @@ public class ApiSourceServiceImpl implements ApiSourceService {
     public Page<ApiSyncError> getSyncErrorsByRun(UUID sourceId, UUID runId, Pageable pageable) {
         getSyncRunById(sourceId, runId);
         return apiSyncErrorRepository.findBySyncRunId(runId, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ApiSyncItemResult> getSyncItemResultsByRun(UUID sourceId, UUID runId, Pageable pageable) {
+        getSyncRunById(sourceId, runId);
+        return apiSyncItemResultRepository.findBySyncRunId(runId, pageable);
     }
 
     @Override

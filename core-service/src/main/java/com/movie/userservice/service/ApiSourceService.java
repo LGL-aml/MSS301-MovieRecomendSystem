@@ -4,6 +4,7 @@ import com.movie.userservice.dto.request.UpdateApiSourceRequest;
 import com.movie.userservice.dto.response.ApiSourceResponse;
 import com.movie.userservice.dto.response.ApiSourceOperationsResponse;
 import com.movie.userservice.entity.ApiSyncError;
+import com.movie.userservice.entity.ApiSyncItemResult;
 import com.movie.userservice.entity.ApiSource;
 
 import java.util.List;
@@ -19,6 +20,8 @@ public interface ApiSourceService {
     org.springframework.data.domain.Page<ApiSyncError> getSyncErrors(
             UUID sourceId, org.springframework.data.domain.Pageable pageable);
     org.springframework.data.domain.Page<ApiSyncError> getSyncErrorsByRun(
+            UUID sourceId, UUID runId, org.springframework.data.domain.Pageable pageable);
+    org.springframework.data.domain.Page<ApiSyncItemResult> getSyncItemResultsByRun(
             UUID sourceId, UUID runId, org.springframework.data.domain.Pageable pageable);
     com.movie.userservice.entity.ApiSyncRun cancelSync(UUID sourceId, UUID runId);
     

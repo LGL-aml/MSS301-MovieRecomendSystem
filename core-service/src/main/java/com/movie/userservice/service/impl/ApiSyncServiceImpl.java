@@ -4,9 +4,10 @@ import com.movie.userservice.client.KkPhimApiClient;
 import com.movie.userservice.client.dto.*;
 import com.movie.userservice.entity.*;
 import com.movie.userservice.enums.NotificationType;
-import com.movie.userservice.enums.SyncStatus;
 import com.movie.userservice.enums.ContentLifecycleStatus;
 import com.movie.userservice.enums.MovieSyncStatus;
+import com.movie.userservice.enums.SyncItemOutcome;
+import com.movie.userservice.enums.SyncStatus;
 import com.movie.userservice.repository.*;
 import com.movie.userservice.service.ApiSyncService;
 import com.movie.userservice.service.NotificationService;
@@ -30,6 +31,7 @@ public class ApiSyncServiceImpl implements ApiSyncService {
     private final ApiSyncRunRepository syncRunRepository;
     private final ApiSourceRepository apiSourceRepository;
     private final ApiSyncErrorRepository syncErrorRepository;
+    private final ApiSyncItemResultRepository syncItemResultRepository;
     private final SourceMovieMappingRepository mappingRepository;
     private final MovieRepository movieRepository;
     private final MovieCategoryRepository categoryRepository;
@@ -381,8 +383,10 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         
         if (isNew) {
             run.setItemsCreated(run.getItemsCreated() + 1);
+            saveSyncItemResult(run, source, movie, externalId, SyncItemOutcome.CREATED);
         } else {
             run.setItemsUpdated(run.getItemsUpdated() + 1);
+            saveSyncItemResult(run, source, movie, externalId, SyncItemOutcome.UPDATED);
             if (newLogicalEpisodes) {
                 notifyWatchlistFollowers(movie);
             }
@@ -458,5 +462,24 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         error.setPageNumber(page);
         error.setErrorMessage(msg);
         syncErrorRepository.save(error);
+    }
+
+    private void saveSyncItemResult(ApiSyncRun run, ApiSource source, Movie movie,
+                                    String externalId, SyncItemOutcome outcome) {
+        // A direct single-movie refresh uses an in-memory run and is not part of an admin sync history.
+        if (run.getId() == null) {
+            return;
+        }
+        ApiSyncItemResult result = ApiSyncItemResult.builder()
+                .syncRunId(run.getId())
+                .sourceId(source.getId())
+                .movieId(movie.getId())
+                .externalId(externalId)
+                .movieSlug(movie.getSlug())
+                .movieName(movie.getDisplayTitle())
+                .outcome(outcome)
+                .pageNumber(run.getCurrentPage())
+                .build();
+        syncItemResultRepository.save(result);
     }
 }
