@@ -10,8 +10,8 @@ import io.swagger.v3.oas.annotations.security.SecurityScheme;
 @Configuration
 @OpenAPIDefinition(
         servers = {
-                @Server(url = "http://localhost:8080", description = "API Gateway URL"),
-                @Server(url = "http://localhost:8082", description = "User Service URL")
+                @Server(url = "http://localhost:8081", description = "Core Service URL"),
+                @Server(url = "http://localhost:8080", description = "API Gateway URL")
         },
         security = {
                 @SecurityRequirement(name = "bearerAuth")
