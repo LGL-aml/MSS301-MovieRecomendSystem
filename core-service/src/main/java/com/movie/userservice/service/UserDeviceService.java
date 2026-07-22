@@ -7,10 +7,10 @@ import com.movie.userservice.entity.SubscriptionPlan;
 import com.movie.userservice.entity.UserDevice;
 import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.enums.NotificationType;
-import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.UserDeviceRepository;
+import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
 import com.movie.userservice.util.JwtUserContext;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +49,7 @@ public class UserDeviceService {
     static final int PREMIUM_MAX_DEVICES = 5;
 
     private final UserDeviceRepository deviceRepository;
+    private final UserProfileRepository userProfileRepository;
     private final UserSubscriptionRepository subscriptionRepository;
     private final NotificationService notificationService;
 
@@ -60,6 +61,9 @@ public class UserDeviceService {
     @Transactional
     public UserDeviceResponse register(DeviceRegisterRequest request, String userAgent, String ipAddress) {
         UUID accountId = JwtUserContext.getCurrentAccountId();
+        // Serialize registrations for the account so two new browsers cannot both
+        // observe the last free quota slot and exceed the plan limit.
+        userProfileRepository.lockByAccountId(accountId);
 
         Optional<UserDevice> existing = deviceRepository.findByAccountIdAndDeviceId(accountId, request.deviceId());
         if (existing.isPresent()) {
@@ -116,6 +120,22 @@ public class UserDeviceService {
         device.setLastActiveAt(LocalDateTime.now());
         deviceRepository.save(device);
         return true;
+    }
+
+    /** Enforce device registration at the protected resource boundary. */
+    @Transactional
+    public void assertActiveDevice(String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            throw new AppException(ErrorCode.DEVICE_REGISTRATION_REQUIRED);
+        }
+        UUID accountId = JwtUserContext.getCurrentAccountId();
+        UserDevice device = deviceRepository.findByAccountIdAndDeviceId(accountId, deviceId)
+                .orElseThrow(() -> new AppException(ErrorCode.DEVICE_REGISTRATION_REQUIRED));
+        if (device.isRevoked()) {
+            throw new AppException(ErrorCode.DEVICE_REVOKED);
+        }
+        device.setLastActiveAt(LocalDateTime.now());
+        deviceRepository.save(device);
     }
 
     @Transactional(readOnly = true)
@@ -214,7 +234,7 @@ public class UserDeviceService {
 
     private Optional<SubscriptionPlan> findActivePlan(UUID accountId) {
         return subscriptionRepository
-                .findFirstByUserIdAndStatusOrderByEndDateDesc(accountId, SubscriptionStatus.ACTIVE)
+                .findEffectiveSubscription(accountId, LocalDateTime.now())
                 .map(UserSubscription::getPlan);
     }
 

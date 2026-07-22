@@ -13,4 +13,6 @@ public interface CommentReportRepository extends JpaRepository<CommentReport, UU
     List<CommentReport> findByStatusOrderByCreatedAtDesc(ReportStatus status);
 
     List<CommentReport> findByCommentId(UUID commentId);
+
+    void deleteByCommentId(UUID commentId);
 }

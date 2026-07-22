@@ -85,6 +85,29 @@ def test_home_recommendations_full_flow_with_auth(monkeypatch) -> None:
     assert body["trace"]["route_type"] == "home"
 
 
+def test_home_uses_gateway_authenticated_user_over_query_parameter(monkeypatch) -> None:
+    _configure_auth(monkeypatch)
+    _patch_home_dependencies(monkeypatch)
+    monkeypatch.setattr(
+        "app.recommendation_service.service.trending_candidates",
+        lambda db, limit: [_valid_movie("m1")],
+    )
+
+    try:
+        response = TestClient(app).get(
+            "/recommendations/home?user_id=spoofed-user&limit=5",
+            headers={
+                "Authorization": "Bearer secret",
+                "X-Authenticated-User-Id": "jwt-user",
+            },
+        )
+    finally:
+        _cleanup_overrides()
+
+    assert response.status_code == 200
+    assert response.json()["user_id"] == "jwt-user"
+
+
 def test_home_recommendations_filters_watched_and_missing_metadata(monkeypatch) -> None:
     _configure_auth(monkeypatch)
     _patch_home_dependencies(monkeypatch, seen={"watched"})

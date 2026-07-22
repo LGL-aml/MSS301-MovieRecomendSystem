@@ -6,6 +6,7 @@ import com.movie.userservice.dto.response.UserStatusCountProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -13,9 +14,15 @@ import org.springframework.stereotype.Repository;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.LockModeType;
+
 @Repository
 public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> {
     Optional<UserProfile> findByAccountId(UUID accountId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserProfile u WHERE u.accountId = :accountId")
+    Optional<UserProfile> lockByAccountId(@Param("accountId") UUID accountId);
     Optional<UserProfile> findByEmail(String email);
     boolean existsByAccountId(UUID accountId);
     boolean existsByEmail(String email);

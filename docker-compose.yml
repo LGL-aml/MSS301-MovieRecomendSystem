@@ -463,6 +463,7 @@ services:
       - SPRING_REDIS_HOST=redis
       - SPRING_REDIS_PORT=6379
       - RECOMMENDATION_SERVICE_URL=http://recommendation-service:8000
+      - RECOMMENDER_API_TOKEN=${RECOMMENDER_API_TOKEN:-}
       - KEYCLOAK_ISSUER_URI=${KEYCLOAK_ISSUER_URI:-http://localhost:8082/realms/lauphim-realm}
       - KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs
       - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs

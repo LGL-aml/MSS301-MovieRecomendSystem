@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.Locale;
-import java.util.Random;
+import java.security.SecureRandom;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,6 +22,7 @@ public class CreateAccountByAdminUseCase {
 
     private static final String PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
     private static final int GENERATED_PASSWORD_LENGTH = 12;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final IdentityProviderPort identityProvider;
     private final UserEventPublisherPort eventPublisher;
@@ -68,9 +69,8 @@ public class CreateAccountByAdminUseCase {
         StringBuilder password = new StringBuilder(prefix.substring(0, 1).toUpperCase(Locale.ROOT))
                 .append(prefix.substring(1))
                 .append("!23");
-        Random random = new Random();
         while (password.length() < GENERATED_PASSWORD_LENGTH) {
-            password.append(PASSWORD_CHARS.charAt(random.nextInt(PASSWORD_CHARS.length())));
+            password.append(PASSWORD_CHARS.charAt(SECURE_RANDOM.nextInt(PASSWORD_CHARS.length())));
         }
         return password.substring(0, GENERATED_PASSWORD_LENGTH);
     }
