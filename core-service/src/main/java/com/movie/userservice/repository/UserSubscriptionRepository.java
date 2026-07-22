@@ -34,7 +34,6 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
             SELECT s FROM UserSubscription s
             WHERE s.userId = :userId
               AND s.status = 'ACTIVE'
-              AND s.startDate <= :now
               AND s.endDate > :now
             ORDER BY s.endDate DESC
             """)
@@ -52,7 +51,6 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
             FROM UserSubscription s
             WHERE s.userId = :userId
               AND s.status = 'ACTIVE'
-              AND s.startDate <= :now
               AND s.endDate > :now
             """)
     boolean existsEffectiveSubscription(

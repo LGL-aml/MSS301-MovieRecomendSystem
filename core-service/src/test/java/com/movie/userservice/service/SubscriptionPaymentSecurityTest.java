@@ -80,7 +80,6 @@ class SubscriptionPaymentSecurityTest {
     @Test
     void subscribeUsesServerConfiguredProvider() {
         when(subscriptionRepository.lockAllByUserId(userId)).thenReturn(List.of());
-        when(subscriptionRepository.existsEffectiveSubscription(any(), any())).thenReturn(false);
         when(planRepository.findById(planId)).thenReturn(Optional.of(SubscriptionPlan.builder()
                 .id(planId)
                 .name("Gói 1 Tháng")
@@ -112,7 +111,6 @@ class SubscriptionPaymentSecurityTest {
     void mockProviderFailsClosedWhenDisabled() {
         ReflectionTestUtils.setField(service, "configuredPaymentProvider", "MOCK");
         when(subscriptionRepository.lockAllByUserId(userId)).thenReturn(List.of());
-        when(subscriptionRepository.existsEffectiveSubscription(any(), any())).thenReturn(false);
         when(planRepository.findById(planId)).thenReturn(Optional.of(SubscriptionPlan.builder()
                 .id(planId)
                 .name("Gói 1 Tháng")
