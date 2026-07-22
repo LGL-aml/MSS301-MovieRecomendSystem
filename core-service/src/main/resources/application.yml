@@ -5,6 +5,11 @@ spring:
   application:
     name: core-service
 
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+
   cloud:
     vault:
       enabled: ${SPRING_CLOUD_VAULT_ENABLED:false}
@@ -21,8 +26,8 @@ spring:
 
   datasource:
     url: jdbc:postgresql://localhost:5432/moviedb
-    username: root
-    password: password
+    username: postgres
+    password: Kien321
   jpa:
     hibernate:
       ddl-auto: update
@@ -61,7 +66,7 @@ app:
     trending-timeout-ms: ${RECOMMENDATION_TRENDING_TIMEOUT_MS:800}
   home:
     hero:
-      editorial-slots: ${HOME_HERO_EDITORIAL_SLOTS:2}
+      editorial-slots: ${HOME_HERO_EDITORIAL_SLOTS:3}
     trending-window-days: ${HOME_TRENDING_WINDOW_DAYS:7}
   search:
     index-enabled: ${SEARCH_INDEX_ENABLED:true}
@@ -105,6 +110,12 @@ app:
   stream:
     base-url: ${STREAM_BASE_URL:http://localhost:8080/api/stream}
     allowed-origins: ${STREAM_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081,http://localhost:63342}
+  media:
+    cloudinary:
+      cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+      api-key: ${CLOUDINARY_API_KEY:}
+      api-secret: ${CLOUDINARY_API_SECRET:}
+      folder-prefix: ${CLOUDINARY_FOLDER_PREFIX:lauphim/catalog}
 
 jwt:
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}

@@ -64,6 +64,8 @@ class MovieAdminLifecycleServiceTest {
                 .popularityScore(0)
                 .releaseRank(0)
                 .freeEpisodeLimit(2)
+                .isVisible(false)
+                .lifecycleStatus(ContentLifecycleStatus.READY)
                 .build();
     }
 

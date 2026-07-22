@@ -2,6 +2,7 @@ package com.movie.userservice.service.impl;
 
 import com.movie.userservice.dto.request.BulkActionRequest;
 import com.movie.userservice.dto.request.AdminEpisodeUpdateRequest;
+import com.movie.userservice.dto.request.AdminEpisodeCreateRequest;
 import com.movie.userservice.dto.request.MovieAvailabilityUpdateRequest;
 import com.movie.userservice.dto.request.MovieLifecycleRequest;
 import com.movie.userservice.dto.request.UpsertMovieRequest;
@@ -22,6 +23,7 @@ import com.movie.userservice.repository.EpisodeRepository;
 import com.movie.userservice.repository.MovieRepository;
 import com.movie.userservice.service.AuditService;
 import com.movie.userservice.service.ContentAccessService;
+import com.movie.userservice.service.CloudinaryMediaService;
 import com.movie.userservice.service.MovieAdminService;
 import com.movie.userservice.enums.ContentLifecycleStatus;
 import com.movie.userservice.enums.MovieSyncStatus;
@@ -43,7 +45,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.HashSet;
 import java.time.LocalDateTime;
+import java.net.URI;
 
 @Service
 @RequiredArgsConstructor
@@ -55,6 +59,7 @@ public class MovieAdminServiceImpl implements MovieAdminService {
     private final EpisodeRepository episodeRepository;
     private final ContentAccessService contentAccessService;
     private final AuditService auditService;
+    private final CloudinaryMediaService cloudinaryMediaService;
 
     @Override
     @Transactional(readOnly = true)
@@ -161,12 +166,20 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         if (movieRepository.existsBySlug(normalizedSlug)) {
             throw new IllegalArgumentException("Movie slug already exists");
         }
+        if (request.premiumType() == PremiumType.FREEMIUM
+                && (request.freeEpisodeLimit() == null || request.freeEpisodeLimit() < 1)) {
+            throw new IllegalArgumentException("Nội dung FREEMIUM phải có ít nhất một tập miễn phí");
+        }
 
         Movie movie = new Movie();
         applyRequest(movie, request, normalizedSlug);
         movie.setVisible(false);
         movie.setLifecycleStatus(ContentLifecycleStatus.DRAFT);
-        return toAdminResponse(movieRepository.save(movie));
+        movie.setSyncStatus(MovieSyncStatus.NEVER_SYNCED);
+        Movie savedMovie = movieRepository.save(movie);
+        saveNewEpisodes(savedMovie, request.episodes());
+        audit("MOVIE_CREATED", savedMovie, "episodes=" + (request.episodes() == null ? 0 : request.episodes().size()));
+        return toAdminResponse(savedMovie);
     }
 
     @Override
@@ -190,6 +203,21 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         Movie movie = movieRepository.findBySlug(slug)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
         movieRepository.delete(movie);
+    }
+
+    @Override
+    @Transactional
+    public AdminMovieResponse updateMovieById(UUID movieId, UpsertMovieRequest request) {
+        Movie movie = movieRepository.findById(movieId)
+                .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
+
+        String normalizedSlug = normalizeSlug(request.slug());
+        if (!movie.getSlug().equals(normalizedSlug) && movieRepository.existsBySlug(normalizedSlug)) {
+            throw new IllegalArgumentException("Movie slug already exists");
+        }
+
+        applyRequest(movie, request, normalizedSlug);
+        return toAdminResponse(movieRepository.save(movie));
     }
 
     @Override
@@ -322,16 +350,79 @@ public class MovieAdminServiceImpl implements MovieAdminService {
     @Override
     @Transactional
     public AdminEpisodeResponse updateEpisode(UUID movieId, UUID episodeId, AdminEpisodeUpdateRequest request) {
+        Movie movie = movieRepository.findById(movieId)
+                .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
         Episode episode = episodeRepository.findById(episodeId)
                 .filter(candidate -> candidate.getMovieId().equals(movieId))
                 .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
         if (request.active() != null) episode.setActive(request.active());
         if (request.sortOrder() != null) episode.setSortOrder(request.sortOrder());
+        if (request.sourceServerName() != null) {
+            episode.setSourceServerName(requireNonBlank(request.sourceServerName(), "Episode server name is required"));
+        }
+        if (request.sourceEpisodeName() != null) {
+            episode.setSourceEpisodeName(requireNonBlank(request.sourceEpisodeName(), "Episode name is required"));
+        }
+        if (request.episodeSlug() != null) {
+            episode.setEpisodeSlug(normalizeSlug(request.episodeSlug()));
+        }
+        if (request.episodeFilename() != null) {
+            episode.setEpisodeFilename(normalizeNullable(request.episodeFilename()));
+        }
+
+        boolean sourceUpdated = applyEpisodeSourceUpdate(episode, request);
+        episodeRepository.findByMovieIdAndSourceServerNameAndEpisodeSlug(
+                        movieId, episode.getSourceServerName(), episode.getEpisodeSlug())
+                .filter(existing -> !existing.getId().equals(episodeId))
+                .ifPresent(existing -> {
+                    throw new IllegalArgumentException("Tập phim đã tồn tại trên server này");
+                });
         Episode saved = episodeRepository.save(episode);
+        updateEpisodeProgressMetadata(movie);
         auditService.log(JwtUserContext.getCurrentAccountIdOrNull(), "MOVIE_EPISODE_UPDATED", "MOVIE",
                 movieId.toString(), "episode=" + episodeId + ", active=" + saved.isActive()
-                        + ", sortOrder=" + saved.getSortOrder() + reasonDetail(request.reason()));
+                        + ", sortOrder=" + saved.getSortOrder() + ", sourceUpdated=" + sourceUpdated
+                        + reasonDetail(request.reason()));
         return toEpisodeResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public AdminEpisodeResponse createEpisode(UUID movieId, AdminEpisodeCreateRequest request) {
+        Movie movie = movieRepository.findById(movieId)
+                .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
+        Episode episode = buildEpisode(movieId, request);
+        if (episodeRepository.findByMovieIdAndSourceServerNameAndEpisodeSlug(
+                movieId, episode.getSourceServerName(), episode.getEpisodeSlug()).isPresent()) {
+            throw new IllegalArgumentException("Tập phim đã tồn tại trên server này");
+        }
+        Episode saved = episodeRepository.save(episode);
+        updateEpisodeProgressMetadata(movie);
+        auditService.log(JwtUserContext.getCurrentAccountIdOrNull(), "MOVIE_EPISODE_CREATED", "MOVIE",
+                movieId.toString(), "episode=" + saved.getEpisodeSlug());
+        return toEpisodeResponse(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<String, String> getEpisodePreviewUrl(UUID movieId, UUID episodeId) {
+        Episode episode = episodeRepository.findById(episodeId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (!episode.getMovieId().equals(movieId)) {
+            throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+        String previewUrl;
+        if (!isBlank(episode.getProviderPublicId()) && episode.getProviderVersion() != null) {
+            previewUrl = cloudinaryMediaService.createSignedEpisodeHlsUrl(
+                    episode.getProviderPublicId(),
+                    episode.getProviderVersion(),
+                    episode.getDeliveryMaxHeight() != null ? episode.getDeliveryMaxHeight() : 1080);
+        } else if (!isBlank(episode.getSourceM3u8Link())) {
+            previewUrl = episode.getSourceM3u8Link();
+        } else {
+            throw new IllegalArgumentException("Episode does not have a previewable video source");
+        }
+        return java.util.Map.of("previewUrl", previewUrl);
     }
 
     @Override
@@ -451,13 +542,15 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         movie.setContent(normalizeNullable(request.content()));
         movie.setPosterUrl(normalizeNullable(request.posterUrl()));
         movie.setThumbUrl(normalizeNullable(request.thumbUrl()));
-        movie.setTrailerUrl(normalizeNullable(request.trailerUrl()));
+        movie.setTrailerUrl(normalizeHttpUrl(request.trailerUrl(), "Trailer"));
         movie.setReleaseYear(request.releaseYear());
         movie.setTime(normalizeNullable(request.time()));
         movie.setEpisodeCurrent(normalizeNullable(request.episodeCurrent()));
         movie.setEpisodeTotal(normalizeNullable(request.episodeTotal()));
         movie.setQuality(normalizeNullable(request.quality()));
         movie.setLang(normalizeNullable(request.lang()));
+        movie.setActor(normalizeNullable(request.actor()));
+        movie.setDirector(normalizeNullable(request.director()));
         movie.setTmdbType(normalizeNullable(request.tmdbType()));
         movie.setTmdbVoteAverage(request.tmdbVoteAverage());
         movie.setTmdbVoteCount(request.tmdbVoteCount());
@@ -465,6 +558,200 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         movie.setReleaseRank(request.releaseRank());
         movie.setCategories(resolveCategories(request.categorySlugs()));
         movie.setCountries(resolveCountries(request.countrySlugs()));
+        movie.setPremiumType(request.premiumType());
+        if (request.freeEpisodeLimit() != null) {
+            movie.setFreeEpisodeLimit(request.freeEpisodeLimit());
+        }
+    }
+
+    private void saveNewEpisodes(Movie movie, List<AdminEpisodeCreateRequest> requests) {
+        if (requests == null || requests.isEmpty()) return;
+        Set<String> logicalKeys = new HashSet<>();
+        List<Episode> episodes = new ArrayList<>();
+        for (AdminEpisodeCreateRequest request : requests) {
+            Episode episode = buildEpisode(movie.getId(), request);
+            String key = episode.getSourceServerName().toLowerCase(Locale.ROOT) + "|" + episode.getEpisodeSlug();
+            if (!logicalKeys.add(key)) {
+                throw new IllegalArgumentException("Danh sách có tập phim trùng slug trên cùng server: " + episode.getEpisodeSlug());
+            }
+            episodes.add(episode);
+        }
+        episodeRepository.saveAll(episodes);
+        updateEpisodeProgressMetadata(movie);
+    }
+
+    private Episode buildEpisode(UUID movieId, AdminEpisodeCreateRequest request) {
+        String serverName = normalizeNullable(request.sourceServerName());
+        if (serverName == null) serverName = "Cloudinary";
+        if (!isBlank(request.providerPublicId())) {
+            validateCloudinaryMetadata(request.sourceWidth(), request.sourceHeight(), request.sourceBytes());
+        }
+        String hlsUrl = resolveEpisodeHlsUrl(
+                request.sourceM3u8Link(), request.providerPublicId(), request.providerVersion(), request.providerSignature(),
+                request.deliveryMaxHeight()
+        );
+        Integer deliveryMaxHeight = normalizeDeliveryMaxHeight(request.deliveryMaxHeight());
+        if (!isBlank(request.providerPublicId()) && deliveryMaxHeight == null) deliveryMaxHeight = 1080;
+        String mediaProvider = normalizeNullable(request.mediaProvider());
+        if (!isBlank(request.providerPublicId()) && mediaProvider == null) mediaProvider = "Cloudinary";
+        return Episode.builder()
+                .movieId(movieId)
+                .sourceServerName(serverName)
+                .sourceEpisodeName(request.sourceEpisodeName().trim())
+                .episodeSlug(normalizeSlug(request.episodeSlug()))
+                .episodeFilename(normalizeNullable(request.episodeFilename()))
+                .sourceLink(normalizeNullable(request.sourceLink()))
+                .sourceM3u8Link(hlsUrl)
+                .mediaProvider(mediaProvider)
+                .providerPublicId(normalizeNullable(request.providerPublicId()))
+                .providerVersion(request.providerVersion())
+                .sourceWidth(request.sourceWidth())
+                .sourceHeight(request.sourceHeight())
+                .sourceDurationSeconds(request.sourceDurationSeconds())
+                .sourceBytes(request.sourceBytes())
+                .deliveryMaxHeight(deliveryMaxHeight)
+                .sortOrder(request.sortOrder() == null ? 0 : request.sortOrder())
+                .isActive(request.active() == null || request.active())
+                .build();
+    }
+
+    private void updateEpisodeProgressMetadata(Movie movie) {
+        List<Episode> episodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
+        long logicalEpisodeCount = episodes.stream()
+                .map(Episode::getEpisodeSlug)
+                .filter(value -> value != null && !value.isBlank())
+                .distinct()
+                .count();
+        if (logicalEpisodeCount > 0) {
+            movie.setEpisodeTotal(String.valueOf(logicalEpisodeCount));
+            movie.setEpisodeCurrent("Tập " + logicalEpisodeCount);
+        }
+        movie.setQuality(resolveCatalogQuality(episodes, movie.getQuality()));
+        movieRepository.save(movie);
+    }
+
+    private boolean applyEpisodeSourceUpdate(Episode episode, AdminEpisodeUpdateRequest request) {
+        boolean sourceUpdated = request.sourceLink() != null || request.sourceM3u8Link() != null
+                || request.mediaProvider() != null || request.providerPublicId() != null
+                || request.providerVersion() != null || request.sourceWidth() != null
+                || request.sourceHeight() != null || request.sourceDurationSeconds() != null
+                || request.sourceBytes() != null || request.deliveryMaxHeight() != null;
+        if (!sourceUpdated) return false;
+
+        episode.setSourceLink(normalizeNullable(request.sourceLink()));
+        episode.setMediaProvider(normalizeNullable(request.mediaProvider()));
+        episode.setSourceWidth(request.sourceWidth());
+        episode.setSourceHeight(request.sourceHeight());
+        episode.setSourceDurationSeconds(request.sourceDurationSeconds());
+        episode.setSourceBytes(request.sourceBytes());
+        Integer deliveryMaxHeight = normalizeDeliveryMaxHeight(request.deliveryMaxHeight());
+        if (!isBlank(request.providerPublicId()) && deliveryMaxHeight == null) deliveryMaxHeight = 1080;
+        episode.setDeliveryMaxHeight(deliveryMaxHeight);
+
+        if (!isBlank(request.providerPublicId())) {
+            validateCloudinaryMetadata(request.sourceWidth(), request.sourceHeight(), request.sourceBytes());
+            if (episode.getMediaProvider() == null) episode.setMediaProvider("Cloudinary");
+            episode.setProviderPublicId(request.providerPublicId().trim());
+            episode.setProviderVersion(request.providerVersion());
+            cloudinaryMediaService.verifyUploadResponse(
+                    episode.getProviderPublicId(), episode.getProviderVersion(), request.providerSignature());
+            episode.setSourceM3u8Link(cloudinaryMediaService.createSignedEpisodeHlsUrl(
+                    episode.getProviderPublicId(), episode.getProviderVersion(), episode.getDeliveryMaxHeight()));
+        } else {
+            episode.setProviderPublicId(null);
+            episode.setProviderVersion(null);
+            episode.setSourceM3u8Link(resolveEpisodeHlsUrl(request.sourceM3u8Link(), null, null, null, null));
+        }
+        return true;
+    }
+
+    private String resolveEpisodeHlsUrl(String requestedUrl, String providerPublicId,
+                                        Long providerVersion, String providerSignature, Integer deliveryMaxHeight) {
+        if (!isBlank(providerPublicId)) {
+            cloudinaryMediaService.verifyUploadResponse(providerPublicId.trim(), providerVersion, providerSignature);
+            return cloudinaryMediaService.createSignedEpisodeHlsUrl(
+                    providerPublicId.trim(), providerVersion, normalizeDeliveryMaxHeight(deliveryMaxHeight));
+        }
+        String normalized = normalizeNullable(requestedUrl);
+        if (normalized != null) validateHlsUrl(normalized);
+        return normalized;
+    }
+
+    private void validateCloudinaryMetadata(Integer width, Integer height, Long bytes) {
+        if (width == null || width < 1 || height == null || height < 1 || bytes == null || bytes < 1) {
+            throw new IllegalArgumentException("Cloudinary episode metadata is incomplete");
+        }
+    }
+
+    private Integer normalizeDeliveryMaxHeight(Integer value) {
+        if (value == null) return null;
+        if (value != 720 && value != 1080 && value != 2160) {
+            throw new IllegalArgumentException("Episode deliveryMaxHeight must be 720, 1080 or 2160");
+        }
+        return value;
+    }
+
+    private void validateHlsUrl(String value) {
+        try {
+            URI uri = URI.create(value);
+            String scheme = uri.getScheme();
+            if (!("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                    || uri.getHost() == null || uri.getPath() == null
+                    || !uri.getPath().toLowerCase(Locale.ROOT).endsWith(".m3u8")) {
+                throw new IllegalArgumentException("Episode source must be an HTTP/HTTPS .m3u8 URL");
+            }
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException("Episode source must be an HTTP/HTTPS .m3u8 URL");
+        }
+    }
+
+    private String normalizeHttpUrl(String value, String fieldName) {
+        String normalized = normalizeNullable(value);
+        if (normalized == null) return null;
+        try {
+            URI uri = URI.create(normalized);
+            String scheme = uri.getScheme();
+            if (!("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                    || uri.getHost() == null) {
+                throw new IllegalArgumentException(fieldName + " must be an HTTP/HTTPS URL");
+            }
+            return normalized;
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException(fieldName + " must be an HTTP/HTTPS URL");
+        }
+    }
+
+    private String resolveCatalogQuality(List<Episode> episodes, String currentQuality) {
+        List<Episode> playable = episodes.stream()
+                .filter(Episode::isActive)
+                .filter(episode -> !isBlank(episode.getSourceM3u8Link()))
+                .toList();
+        if (playable.isEmpty()) {
+            return "Chưa xác minh";
+        }
+        boolean legacyImportedSources = playable.stream().allMatch(episode ->
+                episode.getSourceHeight() == null && isBlank(episode.getMediaProvider()));
+        if (legacyImportedSources && !isBlank(currentQuality)) return currentQuality;
+        if (playable.stream().anyMatch(episode -> episode.getSourceHeight() == null)) return "Chưa xác minh";
+        int maxHeight = playable.stream()
+                .mapToInt(episode -> Math.min(
+                        episode.getSourceHeight(),
+                        episode.getDeliveryMaxHeight() == null
+                                ? episode.getSourceHeight()
+                                : episode.getDeliveryMaxHeight()))
+                .max()
+                .orElse(0);
+        if (maxHeight >= 2160) return "4K";
+        if (maxHeight >= 1440) return "QHD";
+        if (maxHeight >= 1080) return "FHD";
+        if (maxHeight >= 720) return "HD";
+        return "SD";
+    }
+
+    private String requireNonBlank(String value, String message) {
+        String normalized = normalizeNullable(value);
+        if (normalized == null) throw new IllegalArgumentException(message);
+        return normalized;
     }
 
     private Set<MovieCategory> resolveCategories(List<String> categorySlugs) {
@@ -547,7 +834,10 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         return new AdminEpisodeResponse(
                 episode.getId().toString(), episode.getMovieId().toString(), episode.getSourceServerName(),
                 episode.getSourceEpisodeName(), episode.getEpisodeSlug(), episode.getEpisodeFilename(),
-                episode.getSourceLink(), episode.getSourceM3u8Link(), episode.getSortOrder(), episode.isActive(),
+                episode.getSourceLink(), episode.getSourceM3u8Link(), episode.getMediaProvider(),
+                episode.getProviderPublicId(), episode.getProviderVersion(), episode.getSourceWidth(),
+                episode.getSourceHeight(), episode.getSourceDurationSeconds(), episode.getSourceBytes(),
+                episode.getDeliveryMaxHeight(), episode.getSortOrder(), episode.isActive(),
                 playable, episode.getCreatedAt(), episode.getUpdatedAt()
         );
     }
@@ -610,6 +900,8 @@ public class MovieAdminServiceImpl implements MovieAdminService {
                 movie.getEpisodeTotal(),
                 movie.getQuality(),
                 movie.getLang(),
+                movie.getActor(),
+                movie.getDirector(),
                 movie.getTmdbType(),
                 movie.getTmdbVoteAverage(),
                 movie.getTmdbVoteCount(),
