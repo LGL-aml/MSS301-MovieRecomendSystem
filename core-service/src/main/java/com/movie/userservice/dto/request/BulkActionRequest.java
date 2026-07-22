@@ -21,7 +21,6 @@ public class BulkActionRequest {
         FEATURE,
         UNFEATURE,
         MARK_HOT,
-        REMOVE_HOT,
-        SYNC
+        REMOVE_HOT
     }
 }

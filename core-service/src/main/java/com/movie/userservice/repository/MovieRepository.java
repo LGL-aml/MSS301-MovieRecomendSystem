@@ -14,6 +14,8 @@ import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.List;
+import java.time.LocalDateTime;
+import com.movie.userservice.enums.ContentLifecycleStatus;
 
 @Repository
 public interface MovieRepository extends JpaRepository<Movie, UUID>, JpaSpecificationExecutor<Movie> {
@@ -153,4 +155,9 @@ public interface MovieRepository extends JpaRepository<Movie, UUID>, JpaSpecific
 
     @Query("select count(m.id) from Movie m join m.categories c where c.slug = :categorySlug")
     long countByCategorySlug(@Param("categorySlug") String categorySlug);
+
+    List<Movie> findByLifecycleStatusAndAvailabilityStartAtLessThanEqual(
+            ContentLifecycleStatus lifecycleStatus, LocalDateTime now);
+
+    List<Movie> findByIsVisibleTrueAndAvailabilityEndAtLessThanEqual(LocalDateTime now);
 }
