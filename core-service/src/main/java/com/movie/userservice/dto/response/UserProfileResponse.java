@@ -1,6 +1,7 @@
 package com.movie.userservice.dto.response;
 
 import com.movie.userservice.enums.Gender;
+import com.movie.userservice.enums.UserRole;
 import com.movie.userservice.enums.UserStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,6 +27,9 @@ public class UserProfileResponse {
     private LocalDate dateOfBirth;
     private Gender gender;
     private UserStatus status;
+    private UserRole role;
+    private String statusReason;
+    private LocalDateTime statusChangedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

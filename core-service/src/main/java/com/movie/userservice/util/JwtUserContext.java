@@ -9,11 +9,16 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class JwtUserContext {
+
+    public static final String ROLE_ADMIN = "ADMIN";
+    public static final String ROLE_SUPER_ADMIN = "SUPER_ADMIN";
 
     public static class UserClaims {
         private final UUID accountId;
@@ -52,6 +57,48 @@ public class JwtUserContext {
             name = jwt.getClaimAsString("preferred_username");
         }
         return new UserClaims(UUID.fromString(accountIdStr), email, name);
+    }
+
+    /** Tập realm role của người dùng hiện tại (rỗng nếu chưa xác thực). */
+    public static Set<String> getCurrentRoles() {
+        Set<String> roles = new HashSet<>();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof JwtAuthenticationToken jwtAuth)) {
+            return roles;
+        }
+        Jwt jwt = jwtAuth.getToken();
+        Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
+        if (realmAccess != null && realmAccess.get("roles") instanceof Collection<?> coll) {
+            for (Object role : coll) {
+                roles.add(role.toString().toUpperCase());
+            }
+        }
+        Object flatRoles = jwt.getClaim("roles");
+        if (flatRoles instanceof Collection<?> coll) {
+            for (Object role : coll) {
+                roles.add(role.toString().toUpperCase());
+            }
+        }
+        return roles;
+    }
+
+    public static boolean isSuperAdmin() {
+        return getCurrentRoles().contains(ROLE_SUPER_ADMIN);
+    }
+
+    public static boolean isAdmin() {
+        return getCurrentRoles().contains(ROLE_ADMIN);
+    }
+
+    /** Suy ra vai trò cao nhất từ tập role realm. */
+    public static com.movie.userservice.enums.UserRole highestRole(Set<String> roles) {
+        if (roles.contains(ROLE_SUPER_ADMIN)) {
+            return com.movie.userservice.enums.UserRole.SUPER_ADMIN;
+        }
+        if (roles.contains(ROLE_ADMIN)) {
+            return com.movie.userservice.enums.UserRole.ADMIN;
+        }
+        return com.movie.userservice.enums.UserRole.USER;
     }
 
     public static void verifyAdminRole() {

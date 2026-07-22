@@ -16,6 +16,10 @@
   "roles": {
     "realm": [
       {
+        "name": "SUPER_ADMIN",
+        "description": "Super Administrator Role — toàn quyền, quản lý được cả admin"
+      },
+      {
         "name": "ADMIN",
         "description": "Administrator Role"
       },
@@ -26,6 +30,26 @@
     ]
   },
   "users": [
+    {
+      "username": "superadmin",
+      "email": "superadmin@lauphim.com",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "LauPhim",
+      "lastName": "Super Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "superadmin123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "SUPER_ADMIN",
+        "ADMIN",
+        "USER"
+      ]
+    },
     {
       "username": "admin",
       "email": "admin@lauphim.com",

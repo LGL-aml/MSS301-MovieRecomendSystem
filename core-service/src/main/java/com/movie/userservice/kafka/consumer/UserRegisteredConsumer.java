@@ -28,11 +28,23 @@ public class UserRegisteredConsumer {
                     .accountId(event.getAccountId())
                     .email(event.getEmail())
                     .fullName(event.getFullName())
+                    .role(parseRole(event.getRole()))
                     .build();
             userProfileService.createProfile(request);
             log.info("Successfully created user profile for accountId: {}", event.getAccountId());
         } catch (Exception e) {
             log.error("Failed to process user registered event payload: {}. Reason: {}", payload, e.getMessage());
+        }
+    }
+
+    private com.movie.userservice.enums.UserRole parseRole(String role) {
+        if (role == null || role.isBlank()) {
+            return com.movie.userservice.enums.UserRole.USER;
+        }
+        try {
+            return com.movie.userservice.enums.UserRole.valueOf(role.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            return com.movie.userservice.enums.UserRole.USER;
         }
     }
 }

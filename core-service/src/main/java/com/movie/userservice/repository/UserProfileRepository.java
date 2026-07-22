@@ -1,5 +1,6 @@
 package com.movie.userservice.repository;
 
+import com.movie.userservice.enums.UserRole;
 import com.movie.userservice.enums.UserStatus;
 import com.movie.userservice.entity.UserProfile;
 import com.movie.userservice.dto.response.UserStatusCountProjection;
@@ -33,10 +34,12 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> 
             WHERE (:keyword = '' OR LOWER(COALESCE(u.fullName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
                    OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%')))
               AND (:status IS NULL OR u.status = :status)
+              AND (:excludeRole IS NULL OR u.role IS NULL OR u.role <> :excludeRole)
             """)
     Page<UserProfile> findForAdmin(
             @Param("keyword") String keyword,
             @Param("status") UserStatus status,
+            @Param("excludeRole") UserRole excludeRole,
             Pageable pageable
     );
 

@@ -33,6 +33,7 @@ public class RegisterUserUseCase {
                 .accountId(userId)
                 .email(request.getEmail())
                 .fullName(request.getFullName())
+                .role(RoleName.USER.name())
                 .createdAt(LocalDateTime.now())
                 .build());
 

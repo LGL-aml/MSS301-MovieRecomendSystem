@@ -1,7 +1,6 @@
 package com.movie.userservice.kafka.consumer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.movie.userservice.dto.request.UpdateUserStatusRequest;
 import com.movie.userservice.enums.UserStatus;
 import com.movie.userservice.kafka.event.UserStatusChangedEvent;
 import com.movie.userservice.service.UserProfileService;
@@ -26,8 +25,7 @@ public class UserStatusChangedConsumer {
             UserStatusChangedEvent event = objectMapper.readValue(payload, UserStatusChangedEvent.class);
             log.info("Received user status changed event for accountId: {}, status: {}", event.getAccountId(), event.getStatus());
             UserStatus status = UserStatus.valueOf(event.getStatus().toUpperCase());
-            UpdateUserStatusRequest request = new UpdateUserStatusRequest(status);
-            userProfileService.updateStatus(event.getAccountId(), request);
+            userProfileService.syncStatusFromIdentity(event.getAccountId(), status);
             log.info("Successfully updated user profile status for accountId: {}", event.getAccountId());
         } catch (IllegalArgumentException e) {
             log.error("Invalid user status received in event payload: {}. Reason: {}", payload, e.getMessage());

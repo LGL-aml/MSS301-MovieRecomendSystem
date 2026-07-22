@@ -30,7 +30,15 @@ public enum ErrorCode {
     DEVICE_LIMIT_REACHED("Tài khoản đã đăng nhập trên số thiết bị tối đa cho phép", HttpStatus.CONFLICT),
     DEVICE_REVOKED("Thiết bị này đã bị đăng xuất từ xa", HttpStatus.FORBIDDEN),
     DEVICE_REGISTRATION_REQUIRED("Thiết bị chưa được đăng ký hoặc phiên thiết bị không hợp lệ", HttpStatus.FORBIDDEN),
-    DEVICE_NOT_FOUND("Device not found", HttpStatus.NOT_FOUND);
+    DEVICE_NOT_FOUND("Device not found", HttpStatus.NOT_FOUND),
+    STATUS_REASON_REQUIRED("Vui lòng nhập lý do thay đổi trạng thái", HttpStatus.BAD_REQUEST),
+    CANNOT_MODIFY_ADMIN("Bạn không có quyền thay đổi trạng thái tài khoản quản trị", HttpStatus.FORBIDDEN),
+    ACCOUNT_LOCKED("Tài khoản của bạn đang bị khoá", HttpStatus.FORBIDDEN),
+    ACCOUNT_DISABLED("Tài khoản của bạn đã bị vô hiệu hoá", HttpStatus.FORBIDDEN),
+    APPEAL_NOT_ALLOWED("Tài khoản hiện không thể gửi khiếu nại", HttpStatus.BAD_REQUEST),
+    APPEAL_ALREADY_PENDING("Bạn đã gửi khiếu nại và đang chờ xử lý", HttpStatus.CONFLICT),
+    APPEAL_NOT_FOUND("Không tìm thấy khiếu nại", HttpStatus.NOT_FOUND),
+    APPEAL_ALREADY_REVIEWED("Khiếu nại này đã được xử lý", HttpStatus.CONFLICT);
 
     private final String message;
     private final HttpStatus status;
