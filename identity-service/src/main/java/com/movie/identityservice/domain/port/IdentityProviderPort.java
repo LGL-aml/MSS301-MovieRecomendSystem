@@ -10,6 +10,10 @@ public interface IdentityProviderPort {
 
     void setUserEnabled(UUID userId, boolean enabled);
 
+    void revokeSession(String sessionId);
+
+    void logoutUser(UUID userId);
+
     /**
      * Trigger a password-reset email via the identity provider. Must be safe against
      * user enumeration: unknown emails are ignored silently.
