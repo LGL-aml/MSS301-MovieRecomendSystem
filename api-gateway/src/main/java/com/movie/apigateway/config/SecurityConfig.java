@@ -68,7 +68,8 @@ public class SecurityConfig {
                                                 // via the token query param (WS API cannot set headers)
                                                 .pathMatchers("/ws/**").permitAll()
                                                 // Admin restrictions
-                                                .pathMatchers("/api/admin/**", "/api/identity/admin/**", "/api/users/admin/**")
+                                                .pathMatchers("/api/admin/**", "/api/identity/admin/**", "/api/users/admin/**",
+                                                                "/api/recommendations/ops/**")
                                                 .access(adminRequired())
                                                 // Everything else requires authentication
                                                 .anyExchange().authenticated())

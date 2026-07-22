@@ -11,6 +11,7 @@ import com.movie.userservice.repository.EpisodeRepository;
 import com.movie.userservice.repository.MovieRepository;
 import com.movie.userservice.service.ContentAccessService;
 import com.movie.userservice.service.StreamTokenService;
+import com.movie.userservice.service.UserDeviceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.Cookie;
@@ -46,6 +47,7 @@ public class MovieProxyController {
 
     private final StreamTokenService streamTokenService;
     private final ContentAccessService contentAccessService;
+    private final UserDeviceService userDeviceService;
     private final EpisodeRepository episodeRepository;
     private final MovieRepository movieRepository;
 
@@ -62,7 +64,9 @@ public class MovieProxyController {
     @PostMapping("/token")
     @Operation(summary = "Generate stream OTT token")
     public ResponseEntity<ApiResponse<StreamTokenResponse>> generateTokenPost(
+            @RequestHeader("X-Device-Id") String deviceId,
             @RequestBody StreamTokenRequest tokenRequest) {
+        userDeviceService.assertActiveDevice(deviceId);
         verifyEpisodeAccess(tokenRequest.getEpisodeId());
         return ResponseEntity.ok(ApiResponse.success(
                 streamTokenService.generateToken(tokenRequest),
@@ -72,7 +76,9 @@ public class MovieProxyController {
     @GetMapping("/token")
     @Operation(summary = "Generate stream OTT token")
     public ResponseEntity<ApiResponse<StreamTokenResponse>> generateTokenGet(
+            @RequestHeader("X-Device-Id") String deviceId,
             @RequestParam(required = false) String episodeId) {
+        userDeviceService.assertActiveDevice(deviceId);
         verifyEpisodeAccess(episodeId);
         StreamTokenRequest tokenRequest = StreamTokenRequest.builder()
                 .episodeId(episodeId)
@@ -282,17 +288,21 @@ public class MovieProxyController {
         try {
             UUID epId = UUID.fromString(episodeId);
             Episode episode = episodeRepository.findById(epId)
+                    .filter(Episode::isActive)
                     .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
 
             Movie movie = movieRepository.findById(episode.getMovieId())
                     .orElseThrow(() -> new AppException(ErrorCode.MOVIE_NOT_FOUND));
 
             // Determine episode index based on sort order
-            List<Episode> allEpisodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
+            List<Episode> allEpisodes = episodeRepository.findByMovieIdAndIsActiveTrueOrderBySortOrderAsc(movie.getId());
             int episodeIndex = 0;
-            for (int i = 0; i < allEpisodes.size(); i++) {
-                if (allEpisodes.get(i).getId().equals(epId)) {
-                    episodeIndex = i;
+            java.util.Map<String, Integer> logicalIndexes = new java.util.LinkedHashMap<>();
+            for (Episode candidate : allEpisodes) {
+                String key = episodeLogicalKey(candidate);
+                logicalIndexes.putIfAbsent(key, logicalIndexes.size());
+                if (candidate.getId().equals(epId)) {
+                    episodeIndex = logicalIndexes.get(key);
                     break;
                 }
             }
@@ -310,6 +320,16 @@ public class MovieProxyController {
             log.error("Failed to verify episode access for episodeId={}", episodeId, e);
             throw new AppException(ErrorCode.UNAUTHORIZED_ACCESS);
         }
+    }
+
+    private String episodeLogicalKey(Episode episode) {
+        String value = episode.getEpisodeSlug();
+        if (value == null || value.isBlank()) {
+            value = episode.getSourceEpisodeName();
+        }
+        return value == null || value.isBlank()
+                ? episode.getId().toString()
+                : value.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private UUID getCurrentUserId() {
