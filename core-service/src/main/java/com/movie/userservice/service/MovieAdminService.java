@@ -2,6 +2,7 @@ package com.movie.userservice.service;
 
 import com.movie.userservice.dto.request.BulkActionRequest;
 import com.movie.userservice.dto.request.UpsertMovieRequest;
+import com.movie.userservice.dto.request.AdminEpisodeCreateRequest;
 import com.movie.userservice.dto.response.AdminMovieResponse;
 import com.movie.userservice.dto.response.AdminEpisodeResponse;
 import com.movie.userservice.dto.response.MovieReadinessResponse;
@@ -34,6 +35,10 @@ public interface MovieAdminService {
                                                MovieSyncStatus syncStatus, Boolean includeArchived, Pageable pageable);
 
     AdminMovieResponse getMovieById(UUID movieId);
+    
+    java.util.Map<String, String> getEpisodePreviewUrl(UUID movieId, UUID episodeId);
+    
+    AdminMovieResponse updateMovieById(UUID movieId, UpsertMovieRequest request);
 
     void updateVisibility(UUID movieId, Boolean visible);
 
@@ -50,6 +55,8 @@ public interface MovieAdminService {
     java.util.List<AdminEpisodeResponse> getEpisodes(UUID movieId);
 
     AdminEpisodeResponse updateEpisode(UUID movieId, UUID episodeId, AdminEpisodeUpdateRequest request);
+
+    AdminEpisodeResponse createEpisode(UUID movieId, AdminEpisodeCreateRequest request);
 
     AdminMovieResponse updateAvailability(UUID movieId, MovieAvailabilityUpdateRequest request);
 

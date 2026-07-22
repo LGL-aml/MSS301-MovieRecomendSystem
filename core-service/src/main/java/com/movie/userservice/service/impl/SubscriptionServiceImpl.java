@@ -78,7 +78,24 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     @Override
+    @Transactional
     public UserSubscriptionResponse getCurrentSubscription(UUID userId) {
+        // Auto-heal: activate any pending subscription whose payment transaction is already SUCCESS
+        List<PaymentTransaction> successfulTransactions = paymentTransactionRepository
+                .findAllByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(0, 20))
+                .getContent().stream()
+                .filter(tx -> tx.getStatus() == PaymentStatus.SUCCESS)
+                .toList();
+
+        for (PaymentTransaction tx : successfulTransactions) {
+            subscriptionRepository.findFirstByPaymentTransactionId(tx.getId())
+                    .filter(sub -> sub.getStatus() == SubscriptionStatus.PENDING)
+                    .ifPresent(sub -> {
+                        log.info("Auto-activating pending subscription {} for successful order {}", sub.getId(), tx.getOrderCode());
+                        activateSubscription(tx, tx.getGatewayTransactionId(), null);
+                    });
+        }
+
         return subscriptionRepository
                 .findEffectiveSubscription(userId, LocalDateTime.now())
                 .map(this::toSubscriptionResponse)
@@ -93,9 +110,6 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         userProfileRepository.lockByAccountId(userId);
         List<UserSubscription> subscriptions = subscriptionRepository.lockAllByUserId(userId);
         LocalDateTime now = LocalDateTime.now();
-        if (subscriptionRepository.existsEffectiveSubscription(userId, now)) {
-            throw new AppException(ErrorCode.SUBSCRIPTION_ALREADY_ACTIVE);
-        }
 
         List<UserSubscription> pending = subscriptions.stream()
                 .filter(sub -> sub.getStatus() == SubscriptionStatus.PENDING)
@@ -136,7 +150,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .status(SubscriptionStatus.PENDING)
                 .startDate(now)
                 .endDate(now.plusMonths(plan.getDurationMonths()))
-                .autoRenew(false)
+                .autoRenew(true)
                 .paymentTransactionId(transaction.getId())
                 .build();
 
@@ -175,10 +189,19 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .findByOrderCodeForUpdate(orderCode)
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FAILED));
 
-        // Idempotent: already finalized.
-        if (transaction.getStatus() == PaymentStatus.SUCCESS
-                || transaction.getStatus() == PaymentStatus.FAILED
-                || transaction.getStatus() == PaymentStatus.REFUNDED) {
+        // Idempotent: check if transaction is already SUCCESS but subscription is still PENDING
+        if (transaction.getStatus() == PaymentStatus.SUCCESS) {
+            UserSubscription sub = subscriptionRepository
+                    .findFirstByPaymentTransactionId(transaction.getId())
+                    .orElse(null);
+            if (sub != null && sub.getStatus() == SubscriptionStatus.PENDING) {
+                activateSubscription(transaction, gatewayTxId != null ? gatewayTxId : transaction.getGatewayTransactionId(), rawParams);
+                return;
+            }
+            log.info("Payment callback ignored — order {} already {}", orderCode, transaction.getStatus());
+            return;
+        }
+        if (transaction.getStatus() == PaymentStatus.FAILED || transaction.getStatus() == PaymentStatus.REFUNDED) {
             log.info("Payment callback ignored — order {} already {}", orderCode, transaction.getStatus());
             return;
         }
@@ -236,6 +259,12 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FAILED));
 
         if (transaction.getStatus() == PaymentStatus.SUCCESS) {
+            UserSubscription sub = subscriptionRepository
+                    .findFirstByPaymentTransactionId(transaction.getId())
+                    .orElse(null);
+            if (sub != null && sub.getStatus() == SubscriptionStatus.PENDING) {
+                activateSubscription(transaction, paymentIntentId == null || paymentIntentId.isBlank() ? sessionId : paymentIntentId, null);
+            }
             return;
         }
         if (transaction.getStatus() != PaymentStatus.PENDING) {
@@ -294,9 +323,9 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .filter(endDate -> endDate != null && endDate.isAfter(now))
                 .orElse(now);
         subscription.setStatus(SubscriptionStatus.ACTIVE);
-        subscription.setStartDate(periodStart);
+        subscription.setStartDate(now);
         subscription.setEndDate(periodStart.plusMonths(subscription.getPlan().getDurationMonths()));
-        subscription.setAutoRenew(false);
+        subscription.setAutoRenew(true);
         subscriptionRepository.save(subscription);
 
         log.info("Subscription activated for user {} until {}", transaction.getUserId(), subscription.getEndDate());
@@ -391,10 +420,6 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     @Override
     @Transactional
     public UserSubscriptionResponse setAutoRenew(UUID userId, boolean enabled) {
-        if (enabled) {
-            throw new AppException(ErrorCode.PAYMENT_FAILED,
-                    "Gia hạn tự động chưa được hỗ trợ. Vui lòng gia hạn thủ công khi gói sắp hết hạn.");
-        }
         UserSubscription sub = subscriptionRepository
                 .findEffectiveSubscription(userId, LocalDateTime.now())
                 .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
@@ -434,12 +459,33 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
     private UserSubscriptionResponse toSubscriptionResponse(UserSubscription sub) {
         long daysRemaining = Math.max(0, ChronoUnit.DAYS.between(LocalDateTime.now(), sub.getEndDate()));
+
+        LocalDateTime earliestStart = subscriptionRepository
+                .findAllByUserIdAndStatusOrderByCreatedAtDesc(sub.getUserId(), SubscriptionStatus.ACTIVE)
+                .stream()
+                .map(UserSubscription::getStartDate)
+                .filter(d -> d != null)
+                .min(LocalDateTime::compareTo)
+                .orElse(sub.getStartDate());
+
+        String displayName = "Gói Premium";
+        if (sub.getPlan() != null && sub.getPlan().getName() != null) {
+            String raw = sub.getPlan().getName().toLowerCase();
+            if (raw.contains("vip")) {
+                displayName = "Gói VIP";
+            } else if (raw.contains("premium")) {
+                displayName = "Gói Premium";
+            } else {
+                displayName = sub.getPlan().getName();
+            }
+        }
+
         return UserSubscriptionResponse.builder()
                 .id(sub.getId().toString())
                 .status(sub.getStatus().name())
-                .planName(sub.getPlan().getName())
+                .planName(displayName)
                 .planSlug(sub.getPlan().getSlug())
-                .startDate(sub.getStartDate().format(DT_FORMAT))
+                .startDate(earliestStart.format(DT_FORMAT))
                 .endDate(sub.getEndDate().format(DT_FORMAT))
                 .autoRenew(sub.isAutoRenew())
                 .daysRemaining(daysRemaining)

@@ -118,7 +118,7 @@ public class MovieProxyController {
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
-        log.info("Initialized watch session {} for url: {}", sessionId, targetM3u8Url);
+        log.info("Initialized protected watch session {}", sessionId);
 
         proxyRequest(targetM3u8Url, request, response);
     }
@@ -157,7 +157,7 @@ public class MovieProxyController {
             targetUrl += "?" + queryString;
         }
 
-        log.debug("Proxying stream resource to: {}", targetUrl);
+        log.debug("Proxying protected stream resource for session {}", sessionId);
 
         // 4. Proxy the request
         proxyRequest(targetUrl, request, response);
@@ -176,10 +176,10 @@ public class MovieProxyController {
 
     private void proxyRequest(String targetUrl, HttpServletRequest request, HttpServletResponse response) {
         if (targetUrl == null || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
-            log.error("Invalid proxy target URL (not an HTTP/HTTPS URL): {}", targetUrl);
+            log.error("Invalid proxy target URL (not an HTTP/HTTPS URL)");
             try {
                 response.sendError(HttpServletResponse.SC_BAD_GATEWAY,
-                        "Invalid stream source URL: expected an HTTP/HTTPS URL but got: " + targetUrl);
+                        "Invalid stream source URL: expected an HTTP/HTTPS URL");
             } catch (IOException ioException) {
                 log.error("Failed to send error response", ioException);
             }
@@ -225,7 +225,7 @@ public class MovieProxyController {
                 }
             }
         } catch (Exception e) {
-            log.error("Failed to proxy request to target: " + targetUrl, e);
+            log.error("Failed to proxy protected stream request", e);
             try {
                 if (!response.isCommitted()) {
                     response.sendError(HttpServletResponse.SC_BAD_GATEWAY, "Gateway streaming error: " + e.getMessage());

@@ -1,6 +1,7 @@
 package com.movie.userservice.entity;
 
 import com.movie.userservice.enums.Gender;
+import com.movie.userservice.enums.UserRole;
 import com.movie.userservice.enums.UserStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -49,6 +50,22 @@ public class UserProfile {
 
     @Enumerated(EnumType.STRING)
     private UserStatus status;
+
+    /** Vai trò cao nhất đồng bộ từ Keycloak (USER/ADMIN/SUPER_ADMIN). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role")
+    private UserRole role;
+
+    /** Lý do admin đặt trạng thái hiện tại (bắt buộc khi khoá/ngừng/vô hiệu hoá). */
+    @Column(name = "status_reason", columnDefinition = "TEXT")
+    private String statusReason;
+
+    /** accountId của admin/super admin đã thay đổi trạng thái gần nhất. */
+    @Column(name = "status_changed_by")
+    private UUID statusChangedBy;
+
+    @Column(name = "status_changed_at")
+    private LocalDateTime statusChangedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

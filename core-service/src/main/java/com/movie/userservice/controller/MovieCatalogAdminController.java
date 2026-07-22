@@ -5,6 +5,8 @@ import com.movie.userservice.dto.request.MovieStatusUpdateRequest;
 import com.movie.userservice.dto.request.AdminEpisodeUpdateRequest;
 import com.movie.userservice.dto.request.MovieAvailabilityUpdateRequest;
 import com.movie.userservice.dto.request.MovieLifecycleRequest;
+import com.movie.userservice.dto.request.AdminEpisodeCreateRequest;
+import com.movie.userservice.dto.request.UpsertMovieRequest;
 import com.movie.userservice.dto.response.AdminEpisodeResponse;
 import com.movie.userservice.dto.response.AdminMovieResponse;
 import com.movie.userservice.dto.response.ApiResponse;
@@ -39,6 +41,20 @@ public class MovieCatalogAdminController {
     private final MovieAdminService movieAdminService;
     private final MovieCatalogService movieCatalogService;
     private final AuditLogRepository auditLogRepository;
+
+    @PostMapping
+    @Operation(summary = "Create a draft movie with optional episodes")
+    public ResponseEntity<ApiResponse<AdminMovieResponse>> createMovie(
+            @Valid @RequestBody UpsertMovieRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(movieAdminService.createMovie(request), "Movie created"));
+    }
+
+    @GetMapping("/taxonomies")
+    @Operation(summary = "Get categories and countries for movie forms")
+    public ResponseEntity<ApiResponse<com.movie.userservice.dto.response.MovieAdminTaxonomiesResponse>> getTaxonomies() {
+        return ResponseEntity.ok(ApiResponse.success(movieAdminService.getTaxonomies(), "Success"));
+    }
 
     @GetMapping("/home-programming")
     @Operation(summary = "Preview the effective editorial + behavioral home hero")
@@ -125,10 +141,29 @@ public class MovieCatalogAdminController {
         return ResponseEntity.ok(ApiResponse.success(movieAdminService.updateOverrides(movieId, overrides), "Overrides updated"));
     }
 
+    @PutMapping("/{movieId}")
+    @Operation(summary = "Update full movie metadata (admin-created movies)")
+    public ResponseEntity<ApiResponse<AdminMovieResponse>> updateMovieFull(
+            @PathVariable UUID movieId,
+            @Valid @RequestBody UpsertMovieRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                movieAdminService.updateMovieById(movieId, request), "Movie updated"));
+    }
+
     @GetMapping("/{movieId}/episodes")
     @Operation(summary = "Get episodes for a movie")
     public ResponseEntity<ApiResponse<List<AdminEpisodeResponse>>> getEpisodes(@PathVariable UUID movieId) {
         return ResponseEntity.ok(ApiResponse.success(movieAdminService.getEpisodes(movieId), "Success"));
+    }
+
+    @PostMapping("/{movieId}/episodes")
+    @Operation(summary = "Add an episode to a movie")
+    public ResponseEntity<ApiResponse<AdminEpisodeResponse>> createEpisode(
+            @PathVariable UUID movieId,
+            @Valid @RequestBody AdminEpisodeCreateRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                movieAdminService.createEpisode(movieId, request), "Episode created"));
     }
 
     @PatchMapping("/{movieId}/episodes/{episodeId}")
@@ -140,6 +175,15 @@ public class MovieCatalogAdminController {
     ) {
         return ResponseEntity.ok(ApiResponse.success(
                 movieAdminService.updateEpisode(movieId, episodeId, request), "Episode updated"));
+    }
+
+    @GetMapping("/{movieId}/episodes/{episodeId}/preview-url")
+    @Operation(summary = "Get a signed preview URL for admin video review")
+    public ResponseEntity<ApiResponse<java.util.Map<String, String>>> getEpisodePreviewUrl(
+            @PathVariable UUID movieId,
+            @PathVariable UUID episodeId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                movieAdminService.getEpisodePreviewUrl(movieId, episodeId), "Success"));
     }
 
     @GetMapping("/{movieId}/readiness")

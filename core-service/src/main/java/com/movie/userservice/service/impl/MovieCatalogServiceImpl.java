@@ -34,6 +34,7 @@ import com.movie.userservice.search.meili.MeilisearchUnavailableException;
 import com.movie.userservice.search.metarank.MetarankClient;
 import com.movie.userservice.search.metarank.MetarankClient.Candidate;
 import com.movie.userservice.service.ApiSyncService;
+import com.movie.userservice.service.CloudinaryMediaService;
 import com.movie.userservice.service.ContentAccessService;
 import com.movie.userservice.service.MovieCatalogService;
 import com.movie.userservice.service.RecommendationTrendingClient;
@@ -92,8 +93,9 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     private final MeilisearchSearchRepository meilisearchSearchRepository;
     private final MetarankClient metarankClient;
     private final RecommendationTrendingClient recommendationTrendingClient;
+    private final CloudinaryMediaService cloudinaryMediaService;
 
-    @Value("${app.home.hero.editorial-slots:2}")
+    @Value("${app.home.hero.editorial-slots:3}")
     private int heroEditorialSlots;
 
     @Value("${app.home.trending-window-days:7}")
@@ -559,7 +561,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
             if (firstEpAccessible && firstEpisode.getSourceM3u8Link() != null) {
                 try {
                     firstEpisodeStreamUrl = streamTokenService
-                            .generateTokenFromSourceUrl(firstEpisode.getSourceM3u8Link())
+                            .generateTokenFromSourceUrl(resolveEpisodeSourceUrl(firstEpisode))
                             .getStreamUrl();
                 } catch (Exception e) {
                     log.error("Failed to generate secure stream URL for first episode {}", firstEpisode.getId(), e);
@@ -602,7 +604,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                             if (freeWithoutSubscription && ep.getSourceM3u8Link() != null) {
                                 try {
                                     epStreamUrl = streamTokenService
-                                            .generateTokenFromSourceUrl(ep.getSourceM3u8Link())
+                                            .generateTokenFromSourceUrl(resolveEpisodeSourceUrl(ep))
                                             .getStreamUrl();
                                 } catch (Exception e) {
                                     log.error("Failed to generate secure stream URL for episode {}", ep.getId(), e);
@@ -626,6 +628,22 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         return value == null || value.isBlank()
                 ? episode.getId().toString()
                 : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String resolveEpisodeSourceUrl(Episode episode) {
+        if (episode.getProviderPublicId() != null && !episode.getProviderPublicId().isBlank()
+                && episode.getProviderVersion() != null) {
+            try {
+                return cloudinaryMediaService.createSignedEpisodeHlsUrl(
+                        episode.getProviderPublicId(),
+                        episode.getProviderVersion(),
+                        episode.getDeliveryMaxHeight()
+                );
+            } catch (Exception error) {
+                log.warn("Failed to regenerate Cloudinary HLS URL for catalog episode {}", episode.getId(), error);
+            }
+        }
+        return episode.getSourceM3u8Link();
     }
 
 

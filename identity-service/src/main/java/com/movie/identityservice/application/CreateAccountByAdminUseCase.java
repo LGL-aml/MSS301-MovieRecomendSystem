@@ -45,10 +45,12 @@ public class CreateAccountByAdminUseCase {
             roles = Set.of(RoleName.USER);
         }
 
+        RoleName highestRole = request.getRole() == RoleName.ADMIN ? RoleName.ADMIN : RoleName.USER;
         eventPublisher.publishUserRegistered(UserRegisteredEvent.builder()
                 .accountId(userId)
                 .email(request.getEmail())
                 .fullName(request.getFullName())
+                .role(highestRole.name())
                 .createdAt(LocalDateTime.now())
                 .build());
 

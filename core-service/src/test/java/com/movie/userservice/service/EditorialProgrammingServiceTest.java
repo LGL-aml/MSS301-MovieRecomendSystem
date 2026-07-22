@@ -11,6 +11,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -66,7 +67,26 @@ class EditorialProgrammingServiceTest {
         assertTrue(exception.getMessage().contains("occupies this position"));
     }
 
+    @Test
+    void rejectsPlacementWithoutEndTime() {
+        UUID movieId = UUID.randomUUID();
+        EditorialPlacementRequest request = new EditorialPlacementRequest(
+                movieId, "HERO", "home-hero", 1, null, null, "Campaign");
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> service.create(request));
+
+        assertTrue(exception.getMessage().contains("end time"));
+    }
+
     private EditorialPlacementRequest request(UUID movieId) {
-        return new EditorialPlacementRequest(movieId, "HERO", "home-hero", 1, null, null, "Campaign");
+        return new EditorialPlacementRequest(
+                movieId,
+                "HERO",
+                "home-hero",
+                1,
+                null,
+                LocalDateTime.now().plusDays(7),
+                "Campaign");
     }
 }
