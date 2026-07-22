@@ -4,10 +4,12 @@ import com.movie.userservice.dto.response.PaymentInitResponse;
 import com.movie.userservice.entity.PaymentTransaction;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
+import com.movie.userservice.repository.SubscriptionPlanRepository;
 import com.movie.userservice.service.PaymentService;
 import com.stripe.Stripe;
 import com.stripe.model.checkout.Session;
 import com.stripe.param.checkout.SessionCreateParams;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -17,7 +19,10 @@ import java.util.Map;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class StripePaymentServiceImpl implements PaymentService {
+
+    private final SubscriptionPlanRepository planRepository;
 
     @Value("${app.payment.stripe.secret-key}")
     private String secretKey;
@@ -55,11 +60,17 @@ public class StripePaymentServiceImpl implements PaymentService {
             String cancelUrl = returnUrl + "?orderCode=" + transaction.getOrderCode() 
                     + "&status=FAILED&session_id={CHECKOUT_SESSION_ID}";
 
+            String planName = planRepository.findById(transaction.getPlanId())
+                    .map(p -> p.getName())
+                    .orElse("Gói thuê bao LauPhim");
+
             SessionCreateParams params = SessionCreateParams.builder()
                     .setMode(SessionCreateParams.Mode.PAYMENT)
                     .setSuccessUrl(successUrl)
                     .setCancelUrl(cancelUrl)
                     .setClientReferenceId(transaction.getOrderCode())
+                    .putMetadata("orderCode", transaction.getOrderCode())
+                    .putMetadata("planId", transaction.getPlanId().toString())
                     .addLineItem(
                             SessionCreateParams.LineItem.builder()
                                     .setQuantity(1L)
@@ -69,8 +80,8 @@ public class StripePaymentServiceImpl implements PaymentService {
                                                     .setUnitAmount(amountInSmallestUnit)
                                                     .setProductData(
                                                             SessionCreateParams.LineItem.PriceData.ProductData.builder()
-                                                                    .setName("Premium Plan: " + transaction.getOrderCode())
-                                                                    .setDescription("Subscription activation payment")
+                                                                    .setName(planName)
+                                                                    .setDescription("Thanh toán kích hoạt gói LauPhim · " + transaction.getOrderCode())
                                                                     .build()
                                                     )
                                                     .build()
@@ -99,9 +110,7 @@ public class StripePaymentServiceImpl implements PaymentService {
     }
 
     @Override
-    public boolean verifyCallback(Map<String, String> params) {
-        log.info("[STRIPE] Verifying callback for parameters: {}", params);
-        
+    public boolean verifyCallback(Map<String, String> params, PaymentTransaction transaction) {
         String sessionId = params.get("session_id");
         if (sessionId == null || sessionId.isEmpty()) {
             log.warn("[STRIPE] Missing session_id parameter for callback verification");
@@ -115,9 +124,11 @@ public class StripePaymentServiceImpl implements PaymentService {
             Session session = Session.retrieve(sessionId);
             String paymentStatus = session.getPaymentStatus();
             log.info("[STRIPE] Session {} payment status: {}", sessionId, paymentStatus);
-            
-            // Check if status is paid
-            return "paid".equalsIgnoreCase(paymentStatus);
+
+            return "paid".equalsIgnoreCase(paymentStatus)
+                    && transaction.getOrderCode().equals(session.getClientReferenceId())
+                    && expectedAmount(transaction) == session.getAmountTotal()
+                    && transaction.getCurrency().equalsIgnoreCase(session.getCurrency());
         } catch (Exception e) {
             log.error("[STRIPE] Failed to retrieve/verify session: {}", sessionId, e);
             return false;
@@ -127,5 +138,13 @@ public class StripePaymentServiceImpl implements PaymentService {
     @Override
     public String getPaymentMethod() {
         return "STRIPE";
+    }
+
+    private long expectedAmount(PaymentTransaction transaction) {
+        if ("VND".equalsIgnoreCase(transaction.getCurrency())
+                || "JPY".equalsIgnoreCase(transaction.getCurrency())) {
+            return transaction.getAmount().longValueExact();
+        }
+        return transaction.getAmount().movePointRight(2).longValueExact();
     }
 }

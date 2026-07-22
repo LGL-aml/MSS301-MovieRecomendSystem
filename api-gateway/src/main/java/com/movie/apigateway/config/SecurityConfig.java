@@ -53,14 +53,23 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .pathMatchers("/api/subscriptions/payment-callback")
                                                 .permitAll()
+                                                // Stripe authenticates this machine-to-machine request with
+                                                // Stripe-Signature; the core service verifies the raw payload.
+                                                .pathMatchers(HttpMethod.POST,
+                                                                "/api/subscriptions/payment-webhook/stripe")
+                                                .permitAll()
                                                 .pathMatchers(HttpMethod.GET,
                                                                 "/api/recommendations/trending",
                                                                 "/api/recommendations/similar")
                                                 .permitAll()
                                                 // Ads: serving + tracking are public (ad-free enforced in-service)
                                                 .pathMatchers("/api/ads/**").permitAll()
+                                                // WebSocket handshake: JWT is validated by core-service
+                                                // via the token query param (WS API cannot set headers)
+                                                .pathMatchers("/ws/**").permitAll()
                                                 // Admin restrictions
-                                                .pathMatchers("/api/admin/**", "/api/identity/admin/**", "/api/users/admin/**")
+                                                .pathMatchers("/api/admin/**", "/api/identity/admin/**", "/api/users/admin/**",
+                                                                "/api/recommendations/ops/**")
                                                 .access(adminRequired())
                                                 // Everything else requires authentication
                                                 .anyExchange().authenticated())

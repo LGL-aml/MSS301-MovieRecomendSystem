@@ -501,12 +501,12 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         Movie movie = movieRepository.findBySlug(slug)
                 .filter(Movie::isVisible)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
-        List<Episode> episodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
+        List<Episode> episodes = episodeRepository.findByMovieIdAndIsActiveTrueOrderBySortOrderAsc(movie.getId());
         if (episodes.isEmpty()) {
             try {
                 log.info("No episodes found for movie {}. Auto-syncing from API...", slug);
                 apiSyncService.syncSingleMovieBySlug(slug);
-                episodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
+                episodes = episodeRepository.findByMovieIdAndIsActiveTrueOrderBySortOrderAsc(movie.getId());
                 // Reload movie details since sync might update them
                 movie = movieRepository.findById(movie.getId()).orElse(movie);
             } catch (Exception e) {
@@ -522,32 +522,39 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         int freeEpisodeLimit = contentAccessService.getFreeEpisodeLimit(finalMovie);
         boolean requiresSubscription = effectivePremiumType != PremiumType.FREE;
         Boolean userHasAccess = currentUserId != null
-                ? contentAccessService.hasActiveSubscription(currentUserId)
+                ? contentAccessService.hasPremiumAccess(currentUserId)
                 : null;
 
         String firstEpisodeStreamUrl = null;
         List<CatalogServerResponse> serverResponses = new ArrayList<>();
+        // Resolve subscription once — avoid N DB hits via canAccessEpisode per episode.
+        final boolean subscribed = Boolean.TRUE.equals(userHasAccess);
 
         if (!episodes.isEmpty()) {
             // 1. Populate the first episode's m3u8Url for quick play (backward compatibility)
             Episode firstEpisode = episodes.get(0);
-            boolean firstEpAccessible = contentAccessService.canAccessEpisode(currentUserId, finalMovie, 0);
+            boolean firstEpAccessible = switch (effectivePremiumType) {
+                case FREE -> true;
+                case PREMIUM -> false;
+                case FREEMIUM -> freeEpisodeLimit > 0;
+            };
             if (firstEpAccessible && firstEpisode.getSourceM3u8Link() != null) {
                 try {
-                    firstEpisodeStreamUrl = streamTokenService.generateToken(
-                            com.movie.userservice.dto.request.StreamTokenRequest.builder()
-                                    .episodeId(firstEpisode.getId().toString())
-                                    .build()
-                    ).getStreamUrl();
+                    firstEpisodeStreamUrl = streamTokenService
+                            .generateTokenFromSourceUrl(firstEpisode.getSourceM3u8Link())
+                            .getStreamUrl();
                 } catch (Exception e) {
                     log.error("Failed to generate secure stream URL for first episode {}", firstEpisode.getId(), e);
                 }
             }
 
             // 2. Populate the full episodes list grouped by server name, with access control
+            Map<String, Integer> logicalIndexes = new LinkedHashMap<>();
             Map<UUID, Integer> episodeIndexes = new HashMap<>();
-            for (int index = 0; index < episodes.size(); index++) {
-                episodeIndexes.put(episodes.get(index).getId(), index);
+            for (Episode episode : episodes) {
+                String logicalKey = episodeLogicalKey(episode);
+                logicalIndexes.putIfAbsent(logicalKey, logicalIndexes.size());
+                episodeIndexes.put(episode.getId(), logicalIndexes.get(logicalKey));
             }
             Map<String, List<Episode>> groupedByServer = episodes.stream()
                     .collect(Collectors.groupingBy(
@@ -561,16 +568,24 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                     .map(entry -> {
                         List<CatalogEpisodeResponse> items = entry.getValue().stream().map(ep -> {
                             int epIndex = episodeIndexes.get(ep.getId());
-                            boolean canAccess = contentAccessService.canAccessEpisode(currentUserId, finalMovie, epIndex);
+                            boolean canAccess = switch (effectivePremiumType) {
+                                case FREE -> true;
+                                case PREMIUM -> subscribed;
+                                case FREEMIUM -> epIndex < freeEpisodeLimit || subscribed;
+                            };
+
+                            boolean freeWithoutSubscription = switch (effectivePremiumType) {
+                                case FREE -> true;
+                                case PREMIUM -> false;
+                                case FREEMIUM -> epIndex < freeEpisodeLimit;
+                            };
 
                             String epStreamUrl = null;
-                            if (canAccess && ep.getSourceM3u8Link() != null) {
+                            if (freeWithoutSubscription && ep.getSourceM3u8Link() != null) {
                                 try {
-                                    epStreamUrl = streamTokenService.generateToken(
-                                            com.movie.userservice.dto.request.StreamTokenRequest.builder()
-                                                    .episodeId(ep.getId().toString())
-                                                    .build()
-                                    ).getStreamUrl();
+                                    epStreamUrl = streamTokenService
+                                            .generateTokenFromSourceUrl(ep.getSourceM3u8Link())
+                                            .getStreamUrl();
                                 } catch (Exception e) {
                                     log.error("Failed to generate secure stream URL for episode {}", ep.getId(), e);
                                 }
@@ -583,6 +598,16 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
         return toMovieResponse(finalMovie, firstEpisodeStreamUrl, serverResponses,
                 effectivePremiumType.name(), freeEpisodeLimit, requiresSubscription, userHasAccess);
+    }
+
+    private String episodeLogicalKey(Episode episode) {
+        String value = episode.getEpisodeSlug();
+        if (value == null || value.isBlank()) {
+            value = episode.getSourceEpisodeName();
+        }
+        return value == null || value.isBlank()
+                ? episode.getId().toString()
+                : value.trim().toLowerCase(Locale.ROOT);
     }
 
 

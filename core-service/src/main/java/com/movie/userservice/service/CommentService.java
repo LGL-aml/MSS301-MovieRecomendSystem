@@ -82,21 +82,26 @@ public class CommentService {
     }
 
     @Transactional
-    public void delete(UUID commentId) {
+    public void delete(String movieSlug, UUID commentId) {
         UUID accountId = JwtUserContext.getCurrentAccountId();
-        Comment comment = commentRepository.findById(commentId)
-                .orElseThrow(() -> new AppException(ErrorCode.COMMENT_NOT_FOUND));
+        Comment comment = findCommentForMovie(movieSlug, commentId);
 
         if (!comment.getAccountId().equals(accountId)) {
             JwtUserContext.verifyAdminRole();
         }
+        List<Comment> replies = commentRepository.findByParentId(commentId);
+        replies.forEach(reply -> commentReportRepository.deleteByCommentId(reply.getId()));
+        commentRepository.deleteAll(replies);
+        commentReportRepository.deleteByCommentId(commentId);
         commentRepository.delete(comment);
     }
 
     @Transactional
-    public void vote(UUID commentId, boolean isUpvote) {
+    public void vote(String movieSlug, UUID commentId, boolean isUpvote) {
         UUID accountId = JwtUserContext.getCurrentAccountId(); // Require auth
-        Comment comment = commentRepository.findById(commentId)
+        Movie movie = findMovie(movieSlug);
+        Comment comment = commentRepository.findByIdForUpdate(commentId)
+                .filter(candidate -> candidate.getMovieId().equals(movie.getId()))
                 .orElseThrow(() -> new AppException(ErrorCode.COMMENT_NOT_FOUND));
 
         boolean removedUpvote = comment.getUpvoters().remove(accountId);
@@ -115,10 +120,9 @@ public class CommentService {
     }
 
     @Transactional
-    public void report(UUID commentId, String reason) {
+    public void report(String movieSlug, UUID commentId, String reason) {
         UUID accountId = JwtUserContext.getCurrentAccountId();
-        commentRepository.findById(commentId)
-                .orElseThrow(() -> new AppException(ErrorCode.COMMENT_NOT_FOUND));
+        findCommentForMovie(movieSlug, commentId);
         if (commentReportRepository.existsByCommentIdAndReporterAccountId(commentId, accountId)) {
             throw new AppException(ErrorCode.COMMENT_ALREADY_REPORTED);
         }
@@ -205,5 +209,12 @@ public class CommentService {
         return movieRepository.findBySlug(slug)
                 .filter(Movie::isVisible)
                 .orElseThrow(() -> new AppException(ErrorCode.MOVIE_NOT_FOUND));
+    }
+
+    private Comment findCommentForMovie(String movieSlug, UUID commentId) {
+        Movie movie = findMovie(movieSlug);
+        return commentRepository.findById(commentId)
+                .filter(comment -> comment.getMovieId().equals(movie.getId()))
+                .orElseThrow(() -> new AppException(ErrorCode.COMMENT_NOT_FOUND));
     }
 }

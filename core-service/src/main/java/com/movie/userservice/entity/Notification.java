@@ -49,7 +49,7 @@ public class Notification {
     @Column(name = "message", nullable = false, length = 1000)
     private String message;
 
-    /** Optional deep-link path in the app (e.g. /goi-cua-toi). */
+    /** Optional deep-link path in the app (e.g. /tai-khoan?tab=billing). */
     @Column(name = "link", length = 500)
     private String link;
 

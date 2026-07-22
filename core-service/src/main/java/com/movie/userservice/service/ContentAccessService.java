@@ -11,6 +11,8 @@ public interface ContentAccessService {
 
     boolean hasActiveSubscription(UUID userId);
 
+    boolean hasPremiumAccess(UUID userId);
+
 
     boolean canAccessEpisode(UUID userId, Movie movie, int episodeIndex);
 

@@ -10,6 +10,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
@@ -25,8 +26,12 @@ public class AuthenticationHeadersFilter implements GlobalFilter, Ordered {
             "X-User-Id",
             "X-User-Email",
             "X-User-Name",
-            "X-User-Roles"
+            "X-User-Roles",
+            "X-Authenticated-User-Id"
     );
+
+    @Value("${RECOMMENDER_API_TOKEN:}")
+    private String recommenderApiToken;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
@@ -60,13 +65,29 @@ public class AuthenticationHeadersFilter implements GlobalFilter, Ordered {
                             requestBuilder.header("X-User-Name", name);
                         }
                         requestBuilder.header("X-User-Roles", roles);
+                        secureRecommendationRequest(requestBuilder, strippedRequest, userId);
 
                         return exchange.mutate().request(requestBuilder.build()).build();
                     }
                     return exchange.mutate().request(strippedRequest).build();
                 })
-                .defaultIfEmpty(exchange.mutate().request(strippedRequest).build())
+                .defaultIfEmpty(exchange.mutate().request(
+                        secureRecommendationRequest(strippedRequest.mutate(), strippedRequest, null).build()).build())
                 .flatMap(chain::filter);
+    }
+
+    private ServerHttpRequest.Builder secureRecommendationRequest(
+            ServerHttpRequest.Builder builder, ServerHttpRequest original, String userId) {
+        if (!original.getURI().getPath().startsWith("/api/recommendations/")) {
+            return builder;
+        }
+        if (recommenderApiToken != null && !recommenderApiToken.isBlank()) {
+            builder.headers(headers -> headers.setBearerAuth(recommenderApiToken));
+        }
+        if (userId != null) {
+            builder.header("X-Authenticated-User-Id", userId);
+        }
+        return builder;
     }
 
     private ServerHttpRequest stripSpoofedHeaders(ServerHttpRequest request) {

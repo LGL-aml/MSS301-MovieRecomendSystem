@@ -64,6 +64,10 @@ public class UserSubscription {
     @Column(name = "payment_transaction_id")
     private UUID paymentTransactionId;
 
+    /** When the "expiring soon" notification was sent (dedupe for the scheduler). */
+    @Column(name = "expiring_soon_notified_at")
+    private LocalDateTime expiringSoonNotifiedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

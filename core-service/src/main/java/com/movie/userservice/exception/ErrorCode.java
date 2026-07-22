@@ -22,10 +22,15 @@ public enum ErrorCode {
     PLAN_NOT_FOUND("Subscription plan not found", HttpStatus.NOT_FOUND),
     PAYMENT_FAILED("Payment processing failed", HttpStatus.BAD_REQUEST),
     PAYMENT_ALREADY_PROCESSED("Payment has already been processed", HttpStatus.CONFLICT),
+    PAYMENT_ALREADY_PENDING("A payment is already pending for this account", HttpStatus.CONFLICT),
     SUBSCRIPTION_ALREADY_ACTIVE("You already have an active subscription", HttpStatus.CONFLICT),
     PLAN_SLUG_EXISTS("Subscription plan slug already exists", HttpStatus.CONFLICT),
     COMMENT_NOT_FOUND("Comment not found", HttpStatus.NOT_FOUND),
-    COMMENT_ALREADY_REPORTED("You have already reported this comment", HttpStatus.CONFLICT);
+    COMMENT_ALREADY_REPORTED("You have already reported this comment", HttpStatus.CONFLICT),
+    DEVICE_LIMIT_REACHED("Tài khoản đã đăng nhập trên số thiết bị tối đa cho phép", HttpStatus.CONFLICT),
+    DEVICE_REVOKED("Thiết bị này đã bị đăng xuất từ xa", HttpStatus.FORBIDDEN),
+    DEVICE_REGISTRATION_REQUIRED("Thiết bị chưa được đăng ký hoặc phiên thiết bị không hợp lệ", HttpStatus.FORBIDDEN),
+    DEVICE_NOT_FOUND("Device not found", HttpStatus.NOT_FOUND);
 
     private final String message;
     private final HttpStatus status;

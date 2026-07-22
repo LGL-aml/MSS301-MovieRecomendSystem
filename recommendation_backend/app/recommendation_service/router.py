@@ -41,7 +41,11 @@ def get_home_recommendations(
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ) -> RecommendationResponse:
-    return home_recommendations(db, user_id, limit, request_id=request.state.request_id)
+    authenticated_user_id = request.headers.get("x-authenticated-user-id")
+    effective_user_id = authenticated_user_id or user_id
+    return home_recommendations(
+        db, effective_user_id, limit, request_id=request.state.request_id
+    )
 
 
 @router.get("/recommendations/trending", response_model=RecommendationResponse)
@@ -86,8 +90,9 @@ def get_similar_recommendations(
 
 @router.post("/recommendations/rerank", response_model=RecommendationResponse)
 def post_rerank(request: Request, payload: RerankRequest) -> RecommendationResponse:
+    effective_user_id = request.headers.get("x-authenticated-user-id") or payload.user_id
     return rerank(
-        payload.user_id,
+        effective_user_id,
         payload.candidate_movie_ids,
         payload.limit,
         request_id=request.state.request_id,

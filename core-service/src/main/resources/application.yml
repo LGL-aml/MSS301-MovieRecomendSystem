@@ -101,6 +101,7 @@ app:
       secret-key: ${STRIPE_SECRET_KEY:}
       publishable-key: ${STRIPE_PUBLISHABLE_KEY:}
       return-url: ${STRIPE_RETURN_URL:http://localhost:3000/api/subscriptions/payment-callback}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
   stream:
     base-url: ${STREAM_BASE_URL:http://localhost:8080/api/stream}
     allowed-origins: ${STREAM_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081,http://localhost:63342}

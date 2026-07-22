@@ -5,9 +5,13 @@ import com.movie.userservice.dto.request.SubscribeRequest;
 import com.movie.userservice.dto.response.PaymentInitResponse;
 import com.movie.userservice.entity.PaymentTransaction;
 import com.movie.userservice.entity.SubscriptionPlan;
+import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.exception.AppException;
+import com.movie.userservice.enums.PaymentStatus;
+import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.repository.PaymentTransactionRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
+import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
 import com.movie.userservice.service.impl.SubscriptionServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +40,8 @@ class SubscriptionPaymentSecurityTest {
     @Mock
     private SubscriptionPlanRepository planRepository;
     @Mock
+    private UserProfileRepository userProfileRepository;
+    @Mock
     private UserSubscriptionRepository subscriptionRepository;
     @Mock
     private PaymentTransactionRepository paymentTransactionRepository;
@@ -56,6 +62,7 @@ class SubscriptionPaymentSecurityTest {
     void setUp() {
         service = new SubscriptionServiceImpl(
                 planRepository,
+                userProfileRepository,
                 subscriptionRepository,
                 paymentTransactionRepository,
                 List.of(stripePaymentService, mockPaymentService),
@@ -64,24 +71,25 @@ class SubscriptionPaymentSecurityTest {
                 auditService);
         ReflectionTestUtils.setField(service, "configuredPaymentProvider", "STRIPE");
         ReflectionTestUtils.setField(service, "mockPaymentEnabled", false);
+        ReflectionTestUtils.setField(service, "pendingPaymentTtlMinutes", 30L);
 
         userId = UUID.randomUUID();
         planId = UUID.randomUUID();
-        SubscriptionPlan plan = SubscriptionPlan.builder()
-                .id(planId)
-                .name("Gói 1 Tháng")
-                .slug("1-month")
-                .durationMonths(1)
-                .price(BigDecimal.valueOf(79000))
-                .currency("VND")
-                .isActive(true)
-                .build();
-        when(subscriptionRepository.existsByUserIdAndStatus(any(), any())).thenReturn(false);
-        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
     }
 
     @Test
     void subscribeUsesServerConfiguredProvider() {
+        when(subscriptionRepository.lockAllByUserId(userId)).thenReturn(List.of());
+        when(subscriptionRepository.existsEffectiveSubscription(any(), any())).thenReturn(false);
+        when(planRepository.findById(planId)).thenReturn(Optional.of(SubscriptionPlan.builder()
+                .id(planId)
+                .name("Gói 1 Tháng")
+                .slug("premium-1-month")
+                .durationMonths(1)
+                .price(BigDecimal.valueOf(79000))
+                .currency("VND")
+                .isActive(true)
+                .build()));
         when(stripePaymentService.getPaymentMethod()).thenReturn("STRIPE");
         when(stripePaymentService.createPayment(any())).thenReturn(
                 PaymentInitResponse.builder()
@@ -103,6 +111,17 @@ class SubscriptionPaymentSecurityTest {
     @Test
     void mockProviderFailsClosedWhenDisabled() {
         ReflectionTestUtils.setField(service, "configuredPaymentProvider", "MOCK");
+        when(subscriptionRepository.lockAllByUserId(userId)).thenReturn(List.of());
+        when(subscriptionRepository.existsEffectiveSubscription(any(), any())).thenReturn(false);
+        when(planRepository.findById(planId)).thenReturn(Optional.of(SubscriptionPlan.builder()
+                .id(planId)
+                .name("Gói 1 Tháng")
+                .slug("premium-1-month")
+                .durationMonths(1)
+                .price(BigDecimal.valueOf(79000))
+                .currency("VND")
+                .isActive(true)
+                .build()));
 
         assertThrows(
                 AppException.class,
@@ -112,5 +131,80 @@ class SubscriptionPaymentSecurityTest {
 
         verify(stripePaymentService, never()).createPayment(any());
         verify(mockPaymentService, never()).createPayment(any());
+    }
+
+    @Test
+    void verifiedStripeCheckoutMustMatchOrderAmountAndCurrency() {
+        UUID transactionId = UUID.randomUUID();
+        PaymentTransaction transaction = PaymentTransaction.builder()
+                .id(transactionId)
+                .userId(userId)
+                .planId(planId)
+                .orderCode("SUB-secure-order")
+                .amount(BigDecimal.valueOf(79000))
+                .currency("VND")
+                .paymentMethod("STRIPE")
+                .status(PaymentStatus.PENDING)
+                .build();
+        SubscriptionPlan plan = SubscriptionPlan.builder()
+                .id(planId)
+                .name("Gói 1 Tháng")
+                .slug("1-month")
+                .durationMonths(1)
+                .price(BigDecimal.valueOf(79000))
+                .currency("VND")
+                .isActive(true)
+                .build();
+        UserSubscription pending = UserSubscription.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .plan(plan)
+                .paymentTransactionId(transactionId)
+                .status(SubscriptionStatus.PENDING)
+                .build();
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("SUB-secure-order"))
+                .thenReturn(Optional.of(transaction));
+        when(subscriptionRepository.findFirstByPaymentTransactionId(transactionId))
+                .thenReturn(Optional.of(pending));
+
+        service.handleVerifiedStripeCheckout(
+                "cs_test_secure",
+                "SUB-secure-order",
+                "paid",
+                79000L,
+                "vnd",
+                "pi_test_secure");
+
+        assertEquals(PaymentStatus.SUCCESS, transaction.getStatus());
+        assertEquals("pi_test_secure", transaction.getGatewayTransactionId());
+        assertEquals(SubscriptionStatus.ACTIVE, pending.getStatus());
+        verify(paymentTransactionRepository).save(transaction);
+        verify(subscriptionRepository).save(pending);
+    }
+
+    @Test
+    void mismatchedStripeAmountFailsClosed() {
+        PaymentTransaction transaction = PaymentTransaction.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .planId(planId)
+                .orderCode("SUB-mismatch")
+                .amount(BigDecimal.valueOf(79000))
+                .currency("VND")
+                .paymentMethod("STRIPE")
+                .status(PaymentStatus.PENDING)
+                .build();
+        when(paymentTransactionRepository.findByOrderCodeForUpdate("SUB-mismatch"))
+                .thenReturn(Optional.of(transaction));
+
+        assertThrows(AppException.class, () -> service.handleVerifiedStripeCheckout(
+                "cs_test_wrong",
+                "SUB-mismatch",
+                "paid",
+                1000L,
+                "vnd",
+                "pi_test_wrong"));
+
+        verify(paymentTransactionRepository, never()).save(transaction);
     }
 }

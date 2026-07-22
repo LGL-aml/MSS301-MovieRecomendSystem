@@ -26,9 +26,18 @@ router = APIRouter(tags=["Online Recommendation Feedback"])
 
 @router.post("/recommendations/impressions", response_model=OnlineEventAck, status_code=201)
 def post_impressions(
+    request: Request,
     payload: ImpressionBatchCreate,
     db: Session = Depends(get_db),
 ) -> OnlineEventAck:
+    authenticated_user_id = request.headers.get("x-authenticated-user-id")
+    if authenticated_user_id:
+        payload = payload.model_copy(update={
+            "impressions": [
+                impression.model_copy(update={"user_id": authenticated_user_id})
+                for impression in payload.impressions
+            ]
+        })
     try:
         stored = log_impressions(db, payload.impressions)
     except Exception:
@@ -40,7 +49,14 @@ def post_impressions(
 
 
 @router.post("/recommendations/feedback", response_model=OnlineEventAck, status_code=201)
-def post_feedback(payload: FeedbackCreate, db: Session = Depends(get_db)) -> OnlineEventAck:
+def post_feedback(
+    request: Request,
+    payload: FeedbackCreate,
+    db: Session = Depends(get_db),
+) -> OnlineEventAck:
+    authenticated_user_id = request.headers.get("x-authenticated-user-id")
+    if authenticated_user_id:
+        payload = payload.model_copy(update={"user_id": authenticated_user_id})
     try:
         stored, duplicate = log_feedback_event(db, payload)
     except Exception:

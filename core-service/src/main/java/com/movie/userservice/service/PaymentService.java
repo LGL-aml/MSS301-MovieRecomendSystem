@@ -12,7 +12,7 @@ public interface PaymentService {
     PaymentInitResponse createPayment(PaymentTransaction transaction);
 
 
-    boolean verifyCallback(Map<String, String> params);
+    boolean verifyCallback(Map<String, String> params, PaymentTransaction transaction);
 
 
     String getPaymentMethod();
