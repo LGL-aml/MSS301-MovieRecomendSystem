@@ -13,6 +13,7 @@ import com.movie.userservice.dto.response.MovieSearchSuggestionResponse;
 import com.movie.userservice.dto.response.HomeHeroItemResponse;
 import com.movie.userservice.dto.response.HomeHeroResponse;
 import com.movie.userservice.entity.Episode;
+import com.movie.userservice.entity.EditorialPlacement;
 import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.MovieCategory;
 import com.movie.userservice.entity.MovieCountry;
@@ -20,6 +21,7 @@ import com.movie.userservice.enums.PremiumType;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.EpisodeRepository;
+import com.movie.userservice.repository.EditorialPlacementRepository;
 import com.movie.userservice.repository.MovieCategoryRepository;
 import com.movie.userservice.repository.MovieCountryRepository;
 import com.movie.userservice.repository.MovieRepository;
@@ -51,6 +53,7 @@ import org.springframework.dao.DataAccessException;
 
 import java.text.Normalizer;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -81,6 +84,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
     private final MovieCategoryRepository movieCategoryRepository;
     private final MovieCountryRepository movieCountryRepository;
     private final EpisodeRepository episodeRepository;
+    private final EditorialPlacementRepository editorialPlacementRepository;
     private final ApiSyncService apiSyncService;
     private final StreamTokenService streamTokenService;
     private final ContentAccessService contentAccessService;
@@ -121,11 +125,25 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         LinkedHashMap<String, HomePlacement> placements = new LinkedHashMap<>();
 
         int editorialLimit = Math.min(Math.max(heroEditorialSlots, 0), normalizedLimit);
-        movieRepository.findAllByIsFeaturedTrueAndIsVisibleTrueOrderByDisplayOrderDescPopularityScoreDesc(
-                        pageRequest(1, Math.max(editorialLimit, 1)))
-                .getContent().stream()
-                .limit(editorialLimit)
-                .forEach(movie -> placements.put(movie.getSlug(), new HomePlacement(movie, "editorial", null)));
+        List<EditorialPlacement> effectiveEditorial = editorialPlacementRepository.findEffective(
+                "HERO", "home-hero", LocalDateTime.now());
+        Map<UUID, Movie> editorialMovies = movieRepository.findAllById(
+                        effectiveEditorial.stream().map(EditorialPlacement::getMovieId).toList())
+                .stream().collect(Collectors.toMap(Movie::getId, movie -> movie));
+        for (EditorialPlacement editorialPlacement : effectiveEditorial) {
+            Movie movie = editorialMovies.get(editorialPlacement.getMovieId());
+            if (movie != null && movie.isVisible() && placements.size() < editorialLimit) {
+                placements.putIfAbsent(movie.getSlug(), new HomePlacement(movie, "editorial", null));
+            }
+        }
+
+        if (placements.size() < editorialLimit) {
+            movieRepository.findAllByIsFeaturedTrueAndIsVisibleTrueOrderByDisplayOrderDescPopularityScoreDesc(
+                            pageRequest(1, Math.max(editorialLimit * 2, 1)))
+                    .getContent().stream()
+                    .limit(editorialLimit - placements.size())
+                    .forEach(movie -> placements.putIfAbsent(movie.getSlug(), new HomePlacement(movie, "editorial", null)));
+        }
 
         List<TrendingSignal> signals = recommendationTrendingClient.getSignals(normalizedLimit * 4, trendingWindowDays);
         Map<String, Movie> trendingMovies = moviesBySlug(signals.stream().map(TrendingSignal::movieId).toList());
