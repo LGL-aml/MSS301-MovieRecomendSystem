@@ -11,11 +11,11 @@ import com.movie.userservice.dto.response.UserSubscriptionResponse;
 import com.movie.userservice.entity.PaymentTransaction;
 import com.movie.userservice.entity.SubscriptionPlan;
 import com.movie.userservice.entity.UserSubscription;
+import com.movie.userservice.enums.NotificationType;
 import com.movie.userservice.enums.PaymentStatus;
 import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
-import com.movie.userservice.enums.NotificationType;
 import com.movie.userservice.repository.PaymentTransactionRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
@@ -25,6 +25,7 @@ import com.movie.userservice.service.PaymentService;
 import com.movie.userservice.service.SubscriptionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -52,6 +54,12 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     private final ObjectMapper objectMapper;
     private final NotificationService notificationService;
     private final AuditService auditService;
+
+    @Value("${app.payment.provider:STRIPE}")
+    private String configuredPaymentProvider;
+
+    @Value("${app.payment.mock-enabled:false}")
+    private boolean mockPaymentEnabled;
 
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -73,31 +81,28 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     @Override
     @Transactional
     public PaymentInitResponse subscribe(UUID userId, SubscribeRequest request) {
-        // Check if user already has an active subscription
         if (subscriptionRepository.existsByUserIdAndStatus(userId, SubscriptionStatus.ACTIVE)) {
             throw new AppException(ErrorCode.SUBSCRIPTION_ALREADY_ACTIVE);
         }
 
-        // Find the plan
         SubscriptionPlan plan = planRepository.findById(request.getPlanId())
                 .filter(SubscriptionPlan::isActive)
                 .orElseThrow(() -> new AppException(ErrorCode.PLAN_NOT_FOUND));
 
-        // Create payment transaction
         String orderCode = "SUB-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
+        String paymentMethod = resolvePaymentMethod(request.getPaymentMethod());
         PaymentTransaction transaction = PaymentTransaction.builder()
                 .userId(userId)
                 .planId(plan.getId())
                 .orderCode(orderCode)
                 .amount(plan.getPrice())
                 .currency(plan.getCurrency())
-                .paymentMethod(request.getPaymentMethod())
+                .paymentMethod(paymentMethod)
                 .status(PaymentStatus.PENDING)
                 .build();
 
         paymentTransactionRepository.save(transaction);
 
-        // Create pending subscription
         UserSubscription subscription = UserSubscription.builder()
                 .userId(userId)
                 .plan(plan)
@@ -112,10 +117,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         log.info("Created subscription order {} for user {} with plan {}", orderCode, userId, plan.getName());
 
-        // Resolve correct payment service (Strategy pattern)
-        PaymentService selectedPaymentService = getPaymentService(request.getPaymentMethod());
-
-        // Initiate payment with gateway
+        PaymentService selectedPaymentService = getPaymentService(paymentMethod);
         return selectedPaymentService.createPayment(transaction);
     }
 
@@ -127,12 +129,15 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         String gatewayTxId = callback.getGatewayTransactionId();
         Map<String, String> rawParams = callback.getRawParams();
 
-        // If it is a VNPay callback, parse standard VNPAY query parameters
+        // VNPay return URL uses vnp_* query params.
         if (rawParams != null && rawParams.containsKey("vnp_TxnRef")) {
             orderCode = rawParams.get("vnp_TxnRef");
             gatewayTxId = rawParams.get("vnp_TransactionNo");
             String responseCode = rawParams.get("vnp_ResponseCode");
             status = "00".equals(responseCode) ? "SUCCESS" : "FAILED";
+        } else if (gatewayTxId == null && rawParams != null) {
+            // Stripe Checkout return URL provides session_id.
+            gatewayTxId = rawParams.get("session_id");
         }
 
         if (orderCode == null || orderCode.isEmpty()) {
@@ -140,70 +145,164 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         }
 
         PaymentTransaction transaction = paymentTransactionRepository
-                .findByOrderCode(orderCode)
+                .findByOrderCodeForUpdate(orderCode)
+                .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FAILED));
+
+        // Idempotent: already finalized.
+        if (transaction.getStatus() == PaymentStatus.SUCCESS
+                || transaction.getStatus() == PaymentStatus.FAILED
+                || transaction.getStatus() == PaymentStatus.REFUNDED) {
+            log.info("Payment callback ignored — order {} already {}", orderCode, transaction.getStatus());
+            return;
+        }
+
+        PaymentService selectedPaymentService = getPaymentService(transaction.getPaymentMethod());
+
+        Map<String, String> params = rawParams != null
+                ? new HashMap<>(rawParams)
+                : new HashMap<>();
+        params.putIfAbsent("orderCode", orderCode);
+        if (status != null) {
+            params.putIfAbsent("status", status);
+        }
+        if (gatewayTxId != null) {
+            params.putIfAbsent("session_id", gatewayTxId);
+            params.putIfAbsent("gatewayTransactionId", gatewayTxId);
+        }
+
+        boolean verified = selectedPaymentService.verifyCallback(params, transaction);
+        // Stripe browser return may omit status=SUCCESS; verification against Stripe API is enough.
+        boolean successClaimed = "STRIPE".equalsIgnoreCase(transaction.getPaymentMethod())
+                || "SUCCESS".equalsIgnoreCase(status);
+
+        if (verified && successClaimed) {
+            String resolvedGatewayId = gatewayTxId != null ? gatewayTxId : params.get("session_id");
+            activateSubscription(transaction, resolvedGatewayId, rawParams);
+            return;
+        }
+
+        if (isExplicitFailure(status, rawParams)) {
+            failPendingPayment(transaction);
+            return;
+        }
+
+        // Forged/tampered or temporarily unverifiable success must not destroy a recoverable pending order.
+        // Signed Stripe webhook can still fulfill it.
+        throw new AppException(ErrorCode.PAYMENT_FAILED, "Không xác minh được giao dịch");
+    }
+
+    @Override
+    @Transactional
+    public void handleVerifiedStripeCheckout(
+            String sessionId,
+            String orderCode,
+            String paymentStatus,
+            Long amountTotal,
+            String currency,
+            String paymentIntentId) {
+        if (orderCode == null || orderCode.isBlank()) {
+            throw new AppException(ErrorCode.PAYMENT_FAILED, "Stripe session không có mã đơn hàng");
+        }
+
+        PaymentTransaction transaction = paymentTransactionRepository
+                .findByOrderCodeForUpdate(orderCode)
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FAILED));
 
         if (transaction.getStatus() == PaymentStatus.SUCCESS) {
-            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+            return;
         }
 
-        // Resolve payment service
-        PaymentService selectedPaymentService = getPaymentService(transaction.getPaymentMethod());
-
-        // Verify callback signature with gateway
-        Map<String, String> params = rawParams != null ? rawParams : Map.of(
-                "orderCode", orderCode,
-                "status", status
-        );
-        boolean verified = selectedPaymentService.verifyCallback(params);
-
-        if (verified && "SUCCESS".equalsIgnoreCase(status)) {
-            // Update transaction
-            transaction.setStatus(PaymentStatus.SUCCESS);
-            transaction.setGatewayTransactionId(gatewayTxId);
-            transaction.setPaidAt(LocalDateTime.now());
-            if (rawParams != null) {
-                try {
-                    transaction.setGatewayResponse(objectMapper.writeValueAsString(rawParams));
-                } catch (Exception e) {
-                    log.warn("Failed to serialize gateway response", e);
-                }
-            }
-            paymentTransactionRepository.save(transaction);
-
-            // Activate subscription
-            UserSubscription subscription = subscriptionRepository
-                    .findFirstByUserIdAndStatusOrderByEndDateDesc(transaction.getUserId(), SubscriptionStatus.PENDING)
-                    .orElse(null);
-
-            if (subscription != null && subscription.getPaymentTransactionId().equals(transaction.getId())) {
-                subscription.setStatus(SubscriptionStatus.ACTIVE);
-                subscription.setStartDate(LocalDateTime.now());
-                subscription.setEndDate(LocalDateTime.now().plusMonths(subscription.getPlan().getDurationMonths()));
-                subscriptionRepository.save(subscription);
-                log.info("Subscription activated for user {} until {}", transaction.getUserId(), subscription.getEndDate());
-                notificationService.create(transaction.getUserId(), NotificationType.SUBSCRIPTION,
-                        "Kích hoạt gói thành công",
-                        "Gói " + subscription.getPlan().getName() + " đã được kích hoạt, hiệu lực đến "
-                                + subscription.getEndDate().toLocalDate() + ".",
-                        "/goi-cua-toi");
-            }
-        } else {
-            transaction.setStatus(PaymentStatus.FAILED);
-            paymentTransactionRepository.save(transaction);
-
-            // Cancel the pending subscription
-            subscriptionRepository
-                    .findFirstByUserIdAndStatusOrderByEndDateDesc(transaction.getUserId(), SubscriptionStatus.PENDING)
-                    .ifPresent(sub -> {
-                        if (sub.getPaymentTransactionId().equals(transaction.getId())) {
-                            sub.setStatus(SubscriptionStatus.CANCELLED);
-                            subscriptionRepository.save(sub);
-                        }
-                    });
-
-            log.warn("Payment failed for order {}", callback.getOrderCode());
+        if (!"STRIPE".equalsIgnoreCase(transaction.getPaymentMethod())
+                || !"paid".equalsIgnoreCase(paymentStatus)
+                || amountTotal == null
+                || expectedSmallestUnit(transaction) != amountTotal
+                || currency == null
+                || !transaction.getCurrency().equalsIgnoreCase(currency)) {
+            log.warn("Rejected mismatched Stripe checkout for order {}", orderCode);
+            throw new AppException(ErrorCode.PAYMENT_FAILED, "Stripe checkout không khớp đơn hàng");
         }
+
+        Map<String, String> audit = new HashMap<>();
+        audit.put("session_id", sessionId);
+        audit.put("payment_status", paymentStatus);
+        audit.put("currency", currency);
+        audit.put("amount_total", String.valueOf(amountTotal));
+        activateSubscription(
+                transaction,
+                paymentIntentId == null || paymentIntentId.isBlank() ? sessionId : paymentIntentId,
+                audit);
+    }
+
+    private void activateSubscription(
+            PaymentTransaction transaction,
+            String gatewayTransactionId,
+            Map<String, String> gatewayResponse) {
+        transaction.setStatus(PaymentStatus.SUCCESS);
+        transaction.setGatewayTransactionId(gatewayTransactionId);
+        transaction.setPaidAt(LocalDateTime.now());
+        if (gatewayResponse != null) {
+            try {
+                transaction.setGatewayResponse(objectMapper.writeValueAsString(gatewayResponse));
+            } catch (Exception e) {
+                log.warn("Failed to serialize gateway response for order {}", transaction.getOrderCode());
+            }
+        }
+        paymentTransactionRepository.save(transaction);
+
+        UserSubscription subscription = subscriptionRepository
+                .findFirstByPaymentTransactionId(transaction.getId())
+                .filter(sub -> sub.getStatus() == SubscriptionStatus.PENDING)
+                .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
+
+        subscription.setStatus(SubscriptionStatus.ACTIVE);
+        subscription.setStartDate(LocalDateTime.now());
+        subscription.setEndDate(LocalDateTime.now().plusMonths(subscription.getPlan().getDurationMonths()));
+        subscriptionRepository.save(subscription);
+
+        log.info("Subscription activated for user {} until {}", transaction.getUserId(), subscription.getEndDate());
+        notificationService.create(transaction.getUserId(), NotificationType.SUBSCRIPTION,
+                "Kích hoạt gói thành công",
+                "Gói " + subscription.getPlan().getName() + " đã được kích hoạt, hiệu lực đến "
+                        + subscription.getEndDate().toLocalDate() + ".",
+                "/tai-khoan?tab=billing");
+    }
+
+    private void failPendingPayment(PaymentTransaction transaction) {
+        transaction.setStatus(PaymentStatus.FAILED);
+        paymentTransactionRepository.save(transaction);
+
+        subscriptionRepository
+                .findFirstByPaymentTransactionId(transaction.getId())
+                .filter(sub -> sub.getStatus() == SubscriptionStatus.PENDING)
+                .ifPresent(sub -> {
+                    sub.setStatus(SubscriptionStatus.CANCELLED);
+                    subscriptionRepository.save(sub);
+                });
+
+        notificationService.create(transaction.getUserId(), NotificationType.PAYMENT,
+                "Thanh toán không thành công",
+                "Giao dịch " + transaction.getOrderCode() + " chưa được xử lý thành công. "
+                        + "Vui lòng thử lại hoặc chọn phương thức thanh toán khác.",
+                "/subcription");
+
+        log.info("Payment cancelled or failed for order {}", transaction.getOrderCode());
+    }
+
+    private boolean isExplicitFailure(String status, Map<String, String> rawParams) {
+        if ("FAILED".equalsIgnoreCase(status) || "CANCELLED".equalsIgnoreCase(status)) {
+            return true;
+        }
+        return rawParams != null
+                && rawParams.containsKey("vnp_ResponseCode")
+                && !"00".equals(rawParams.get("vnp_ResponseCode"));
+    }
+
+    private long expectedSmallestUnit(PaymentTransaction transaction) {
+        if ("VND".equalsIgnoreCase(transaction.getCurrency())
+                || "JPY".equalsIgnoreCase(transaction.getCurrency())) {
+            return transaction.getAmount().longValueExact();
+        }
+        return transaction.getAmount().movePointRight(2).longValueExact();
     }
 
     @Override
@@ -214,8 +313,6 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .map(this::toPaymentHistoryResponse)
                 .toList();
     }
-
-    // ========================= Mappers =========================
 
     private SubscriptionPlanResponse toPlanResponse(SubscriptionPlan plan) {
         List<String> featureList = Collections.emptyList();
@@ -260,13 +357,20 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         sub.setAutoRenew(enabled);
         subscriptionRepository.save(sub);
         log.info("User {} set auto-renew={} for subscription {}", userId, enabled, sub.getId());
+        notificationService.create(userId, NotificationType.SUBSCRIPTION,
+                enabled ? "Đã bật gia hạn tự động" : "Đã tắt gia hạn tự động",
+                enabled
+                        ? "Gói " + sub.getPlan().getName() + " sẽ tự động gia hạn khi hết hạn vào "
+                                + sub.getEndDate().toLocalDate() + "."
+                        : "Gói " + sub.getPlan().getName() + " sẽ không tự gia hạn. Bạn vẫn dùng được đến "
+                                + sub.getEndDate().toLocalDate() + ".",
+                "/tai-khoan?tab=billing");
         return toSubscriptionResponse(sub);
     }
 
     @Override
     @Transactional
     public UserSubscriptionResponse cancel(UUID userId) {
-        // Cancel = stop auto-renew; the user keeps access until the paid period ends.
         UserSubscription sub = subscriptionRepository
                 .findFirstByUserIdAndStatusOrderByEndDateDesc(userId, SubscriptionStatus.ACTIVE)
                 .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
@@ -276,6 +380,11 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 sub.getId().toString(), "Auto-renew cancelled by user");
         log.info("User {} cancelled auto-renew for subscription {} (active until {})",
                 userId, sub.getId(), sub.getEndDate());
+        notificationService.create(userId, NotificationType.SUBSCRIPTION,
+                "Đã hủy gia hạn gói",
+                "Bạn đã hủy gia hạn gói " + sub.getPlan().getName() + ". Gói vẫn có hiệu lực đến "
+                        + sub.getEndDate().toLocalDate() + ".",
+                "/tai-khoan?tab=billing");
         return toSubscriptionResponse(sub);
     }
 
@@ -295,7 +404,6 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     private PaymentHistoryResponse toPaymentHistoryResponse(PaymentTransaction tx) {
-        // Look up plan name
         String planName = planRepository.findById(tx.getPlanId())
                 .map(SubscriptionPlan::getName)
                 .orElse("Unknown Plan");
@@ -314,9 +422,48 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     private PaymentService getPaymentService(String method) {
+        if ("MOCK".equalsIgnoreCase(method) && !mockPaymentEnabled) {
+            throw new AppException(
+                    ErrorCode.PAYMENT_FAILED,
+                    "Cổng thanh toán thử nghiệm đã bị vô hiệu hóa");
+        }
         return paymentServices.stream()
                 .filter(ps -> ps.getPaymentMethod().equalsIgnoreCase(method))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unsupported payment method: " + method));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.PAYMENT_FAILED,
+                        "Cổng thanh toán chưa sẵn sàng"));
+    }
+
+    private String configuredPaymentMethod() {
+        String method = configuredPaymentProvider == null
+                ? ""
+                : configuredPaymentProvider.trim().toUpperCase();
+        if (method.isBlank()) {
+            throw new AppException(ErrorCode.PAYMENT_FAILED, "Cổng thanh toán chưa được cấu hình");
+        }
+        if ("MOCK".equals(method) && !mockPaymentEnabled) {
+            throw new AppException(
+                    ErrorCode.PAYMENT_FAILED,
+                    "Cổng thanh toán thử nghiệm đã bị vô hiệu hóa");
+        }
+        return method;
+    }
+
+    /** Prefer the client-selected gateway when valid; otherwise fall back to server default. */
+    private String resolvePaymentMethod(String requested) {
+        if (requested == null || requested.isBlank()) {
+            return configuredPaymentMethod();
+        }
+        String method = requested.trim().toUpperCase();
+        if (!method.equals("VNPAY") && !method.equals("STRIPE") && !method.equals("MOCK")) {
+            throw new AppException(ErrorCode.PAYMENT_FAILED, "Phương thức thanh toán không hỗ trợ");
+        }
+        if ("MOCK".equals(method) && !mockPaymentEnabled) {
+            throw new AppException(
+                    ErrorCode.PAYMENT_FAILED,
+                    "Cổng thanh toán thử nghiệm đã bị vô hiệu hóa");
+        }
+        return method;
     }
 }

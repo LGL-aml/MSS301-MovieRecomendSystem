@@ -3,9 +3,11 @@ package com.movie.userservice.service.impl;
 import com.movie.userservice.client.KkPhimApiClient;
 import com.movie.userservice.client.dto.*;
 import com.movie.userservice.entity.*;
+import com.movie.userservice.enums.NotificationType;
 import com.movie.userservice.enums.SyncStatus;
 import com.movie.userservice.repository.*;
 import com.movie.userservice.service.ApiSyncService;
+import com.movie.userservice.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -28,6 +30,8 @@ public class ApiSyncServiceImpl implements ApiSyncService {
     private final MovieCategoryRepository categoryRepository;
     private final MovieCountryRepository countryRepository;
     private final EpisodeRepository episodeRepository;
+    private final WatchlistRepository watchlistRepository;
+    private final NotificationService notificationService;
     private final KkPhimApiClient apiClient;
 
     @Override
@@ -108,6 +112,7 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         } catch (Exception e) {
             log.error("Fatal error in sync run {}", syncRunId, e);
             run.setStatus(SyncStatus.FAILED);
+            run.setErrorSummary(e.getMessage());
             
             source.setLastFailedSyncAt(LocalDateTime.now());
             source.setLastErrorMessage(e.getMessage());
@@ -225,9 +230,15 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         
         // Map Categories (normalize KKPhim "hoat-hinh" onto local "anime" seed slug)
         Set<MovieCategory> categories = new LinkedHashSet<>();
+        Set<String> categorySlugsSeen = new HashSet<>();
         if (detail.getCategory() != null) {
             for (KkPhimTaxonomyDto catDto : detail.getCategory()) {
                 String categorySlug = normalizeCategorySlug(catDto.getSlug());
+                // Repository calls return detached instances because a full page sync is not one
+                // transaction. Deduplicate on the stable key before building the many-to-many set.
+                if (!categorySlugsSeen.add(categorySlug)) {
+                    continue;
+                }
                 String categoryName = "anime".equals(categorySlug) && "hoat-hinh".equals(catDto.getSlug())
                         ? "Anime"
                         : catDto.getName();
@@ -244,8 +255,12 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         
         // Map Countries
         Set<MovieCountry> countries = new LinkedHashSet<>();
+        Set<String> countrySlugsSeen = new HashSet<>();
         if (detail.getCountry() != null) {
             for (KkPhimTaxonomyDto countDto : detail.getCountry()) {
+                if (!countrySlugsSeen.add(countDto.getSlug())) {
+                    continue;
+                }
                 MovieCountry count = countryRepository.findBySlug(countDto.getSlug()).orElseGet(() -> {
                     MovieCountry newCount = new MovieCountry();
                     newCount.setSlug(countDto.getSlug());
@@ -261,7 +276,9 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         
         // Map Episodes — only replace when the provider returns at least one episode.
         // An empty/non-null episodes array must not wipe playable rows already in DB.
+        boolean episodesUpdated = false;
         if (detailResp.getEpisodes() != null && hasEpisodePayload(detailResp.getEpisodes())) {
+            episodesUpdated = true;
             episodeRepository.deleteByMovieId(movie.getId());
             int order = 1;
             for (KkPhimEpisodeServerDto server : detailResp.getEpisodes()) {
@@ -298,6 +315,31 @@ public class ApiSyncServiceImpl implements ApiSyncService {
             run.setItemsCreated(run.getItemsCreated() + 1);
         } else {
             run.setItemsUpdated(run.getItemsUpdated() + 1);
+            if (episodesUpdated) {
+                notifyWatchlistFollowers(movie);
+            }
+        }
+    }
+
+    /** Notify users who have this movie in their watchlist that new episodes arrived. Fail-soft. */
+    private void notifyWatchlistFollowers(Movie movie) {
+        try {
+            List<UUID> followers = watchlistRepository.findAccountIdsByMovieId(movie.getId());
+            if (followers.isEmpty()) {
+                return;
+            }
+            String episodeInfo = movie.getEpisodeCurrent() != null && !movie.getEpisodeCurrent().isBlank()
+                    ? " (" + movie.getEpisodeCurrent() + ")"
+                    : "";
+            for (UUID accountId : followers) {
+                notificationService.create(accountId, NotificationType.SYSTEM,
+                        "Phim vừa cập nhật tập mới",
+                        movie.getDisplayTitle() + episodeInfo
+                                + " trong danh sách của bạn vừa được cập nhật. Xem ngay!",
+                        "/phim/" + movie.getSlug());
+            }
+        } catch (Exception e) {
+            log.warn("Failed to notify watchlist followers for movie {}: {}", movie.getSlug(), e.getMessage());
         }
     }
 

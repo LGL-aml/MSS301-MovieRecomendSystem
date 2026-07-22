@@ -104,12 +104,26 @@ curl -X POST http://localhost:8000/model/reload
 | Signal | Nguồn | Offline `rec_events` | Online feedback |
 |---|---|---|---|
 | Impression | Reco response | — | `recommendation_impressions` |
-| Click shelf | FE home card | mirror `search_click` | `click` |
+| Click shelf | FE home / phim tương tự | mirror `search_click` | `click` |
 | Play (từ shelf) | FE player + attribution | core `/events` play | `play` (cùng `request_id`) |
 | Dislike / không quan tâm | FE nút X | mirror `dislike` | `dislike` → block home |
 | Rating / favorite / progress | Core như cũ | có | — |
 
 Home lọc `seen ∪ blocked` (dislike / weight < 0 / unfavorite).
+
+### Hợp đồng attribution trên FE
+
+- Chỉ các surface trả về `request_id`, `movie_id`, `position` mới đi vào CTR
+  Recsys. Hero, catalog và trending không được gán nhầm là click model.
+- Card phải nằm trong viewport ít nhất 50% trong 1 giây mới ghi `exposed`; click
+  được xem là bằng chứng exposure ngay cả khi chưa đủ dwell time.
+- Click lưu attribution riêng theo slug phim trong `sessionStorage` (TTL 30 phút),
+  để lần play kế tiếp nối đúng `request_id` kể cả khi mở nhiều tab.
+- Impression/feedback dùng `keepalive` và outbox trình duyệt tách theo account
+  (TTL 24 giờ, tối đa 100 event), tự retry khi đúng session sẵn sàng hoặc browser
+  online trở lại; event không bị gửi chéo khi đổi tài khoản trên cùng thiết bị.
+- KPI `catalog_engagement` tổng hợp `rec_events` toàn site và luôn hiển thị tách
+  khỏi funnel attributed; không dùng nó để ra quyết định A/B.
 
 ## Checklist weekly
 

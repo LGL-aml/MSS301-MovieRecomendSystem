@@ -34,6 +34,11 @@ public class RecommendationEventPublisher {
             String sessionId,
             Integer rating
     ) {
+        // Anonymous search attribution is handled by Metarank. The recommender API
+        // requires a durable account id, so do not fabricate one here.
+        if (accountId == null) {
+            return;
+        }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("user_id", accountId.toString());
         payload.put("movie_id", movieSlug);

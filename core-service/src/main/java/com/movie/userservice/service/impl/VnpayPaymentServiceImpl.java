@@ -2,6 +2,8 @@ package com.movie.userservice.service.impl;
 
 import com.movie.userservice.dto.response.PaymentInitResponse;
 import com.movie.userservice.entity.PaymentTransaction;
+import com.movie.userservice.exception.AppException;
+import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.service.PaymentService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,12 +50,17 @@ public class VnpayPaymentServiceImpl implements PaymentService {
         log.info("[VNPAY] Creating payment request for order: {}, amount: {}",
                 transaction.getOrderCode(), transaction.getAmount());
 
+        if (tmnCode == null || tmnCode.isBlank() || hashSecret == null || hashSecret.isBlank()) {
+            throw new AppException(ErrorCode.PAYMENT_FAILED, "Cổng thanh toán hiện chưa sẵn sàng");
+        }
+
         // Amount must be multiplied by 100 as integer format for VNPay
         long amountInCents = transaction.getAmount().multiply(new java.math.BigDecimal("100")).longValue();
 
         LocalDateTime now = LocalDateTime.now();
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
         String createDate = now.format(formatter);
+        String expireDate = now.plusMinutes(15).format(formatter);
 
         Map<String, String> vnpParams = new HashMap<>();
         vnpParams.put("vnp_Version", VNP_VERSION);
@@ -66,8 +73,9 @@ public class VnpayPaymentServiceImpl implements PaymentService {
         vnpParams.put("vnp_OrderType", VNP_ORDER_TYPE);
         vnpParams.put("vnp_Locale", VNP_LOCALE);
         vnpParams.put("vnp_ReturnUrl", returnUrl);
-        vnpParams.put("vnp_IpAddr", "127.0.0.1"); // Default local IP
+        vnpParams.put("vnp_IpAddr", "127.0.0.1");
         vnpParams.put("vnp_CreateDate", createDate);
+        vnpParams.put("vnp_ExpireDate", expireDate);
 
         // Sort parameters alphabetically
         List<String> fieldNames = new ArrayList<>(vnpParams.keySet());
@@ -106,7 +114,7 @@ public class VnpayPaymentServiceImpl implements PaymentService {
     }
 
     @Override
-    public boolean verifyCallback(Map<String, String> params) {
+    public boolean verifyCallback(Map<String, String> params, PaymentTransaction transaction) {
         log.info("[VNPAY] Verifying callback parameters...");
         
         String incomingSecureHash = params.get("vnp_SecureHash");
@@ -139,12 +147,18 @@ public class VnpayPaymentServiceImpl implements PaymentService {
         
         boolean isMatch = calculatedSecureHash.equalsIgnoreCase(incomingSecureHash);
         if (!isMatch) {
-            log.warn("[VNPAY] Signature validation failed. Expected: {}, Got: {}", calculatedSecureHash, incomingSecureHash);
-        } else {
-            log.info("[VNPAY] Signature validation succeeded");
+            log.warn("[VNPAY] Signature validation failed");
+            return false;
         }
-        
-        return isMatch;
+
+        String responseCode = params.get("vnp_ResponseCode");
+        if (responseCode != null && !"00".equals(responseCode)) {
+            log.info("[VNPAY] Signature OK but response code={} — treating as unpaid", responseCode);
+            return false;
+        }
+
+        log.info("[VNPAY] Signature validation succeeded");
+        return true;
     }
 
     @Override

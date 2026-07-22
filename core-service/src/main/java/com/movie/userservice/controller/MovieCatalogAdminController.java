@@ -5,6 +5,7 @@ import com.movie.userservice.dto.request.MovieStatusUpdateRequest;
 import com.movie.userservice.dto.response.AdminMovieResponse;
 import com.movie.userservice.dto.response.ApiResponse;
 import com.movie.userservice.service.MovieAdminService;
+import com.movie.userservice.service.MovieCatalogService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -25,6 +26,18 @@ import java.util.UUID;
 public class MovieCatalogAdminController {
 
     private final MovieAdminService movieAdminService;
+    private final MovieCatalogService movieCatalogService;
+
+    @GetMapping("/home-programming")
+    @Operation(summary = "Preview the effective editorial + behavioral home hero")
+    public ResponseEntity<ApiResponse<com.movie.userservice.dto.response.HomeHeroResponse>> getHomeProgramming(
+            @RequestParam(defaultValue = "10") int limit
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                movieCatalogService.getHeroMovies(limit),
+                "Success"
+        ));
+    }
 
     @GetMapping
     @Operation(summary = "Get movies with server-side filtering")

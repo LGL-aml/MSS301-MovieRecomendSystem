@@ -66,6 +66,15 @@ public class StreamTokenServiceImpl implements StreamTokenService {
             throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
         }
 
+        return generateTokenFromSourceUrl(m3u8Url);
+    }
+
+    @Override
+    public StreamTokenResponse generateTokenFromSourceUrl(String m3u8Url) {
+        if (m3u8Url == null || m3u8Url.isBlank()) {
+            throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+
         // Validate that m3u8Url is a proper HTTP/HTTPS URL
         if (!m3u8Url.startsWith("http://") && !m3u8Url.startsWith("https://")) {
             log.error("Invalid m3u8 URL (not an HTTP/HTTPS URL): {}", m3u8Url);
@@ -76,7 +85,7 @@ public class StreamTokenServiceImpl implements StreamTokenService {
         long expiresAt = System.currentTimeMillis() + OTT_TTL_MS;
         ottStore.put(token, new OttInfo(m3u8Url, expiresAt));
 
-        log.info("Generated OTT token {} for URL {}", token, m3u8Url);
+        log.debug("Generated OTT token {} for URL {}", token, m3u8Url);
 
         String streamUrl = normalizedStreamBaseUrl() + "/watch.m3u8?token=" + token;
         return new StreamTokenResponse(token, streamUrl);
@@ -89,8 +98,7 @@ public class StreamTokenServiceImpl implements StreamTokenService {
             return null;
         }
 
-        // Always remove token on first use attempt, regardless of whether it's expired
-        // or not
+
         ottStore.remove(token);
 
         if (System.currentTimeMillis() > info.expiresAt()) {

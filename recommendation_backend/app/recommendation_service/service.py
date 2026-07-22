@@ -36,7 +36,7 @@ from app.recommendation_service.online_repository import (
     log_impressions_for_response,
 )
 from app.recommendation_service.reranker import apply_exploration, diversity_rerank, sort_and_limit
-from app.recommendation_service.trace import create_trace
+from app.recommendation_service.trace import RecommendationTrace, create_trace
 from app.shared.movie_client import PhimApiClient
 from app.shared.schemas import MovieMetadata, RecommendationItem, RecommendationResponse
 
@@ -53,6 +53,31 @@ def _safe_log_impressions(db: Session | None, response: RecommendationResponse) 
             len(response.items)
         )
         logger.warning("Failed to log recommendation impressions: %s", exc)
+
+
+def _cache_hit_response(
+    cached: RecommendationResponse,
+    trace: RecommendationTrace,
+) -> RecommendationResponse:
+    """Return a fresh delivery trace without destroying cached decision metadata."""
+    response = cached.model_copy(deep=True)
+    decision_trace = dict(response.trace or {})
+    delivery_trace = trace.finish()
+    for key in (
+        "request_id",
+        "route_type",
+        "user_id",
+        "model_version",
+        "dataset_version",
+        "graph_version",
+        "experiment_id",
+        "experiment_variant",
+        "latency_ms",
+    ):
+        decision_trace[key] = delivery_trace.get(key)
+    decision_trace["cache_hit"] = True
+    response.trace = decision_trace
+    return response
 
 
 def home_recommendations(
@@ -79,7 +104,7 @@ def home_recommendations(
         cached = recommendation_cache.get_sync(cache_key)
         if cached is not None:
             recommendation_cache_hit_total.labels(route="home").inc()
-            cached.trace = trace.finish() | {"cache_hit": True}
+            cached = _cache_hit_response(cached, trace)
             logger.info("recommendation_trace", extra={"request_id": trace.request_id})
             _safe_log_impressions(db, cached)
             return cached
@@ -245,8 +270,7 @@ def similar_recommendations(
         cached = recommendation_cache.get_sync(cache_key)
         if cached is not None:
             recommendation_cache_hit_total.labels(route="similar").inc()
-            cached.trace = trace.finish() | {"cache_hit": True}
-            return cached
+            return _cache_hit_response(cached, trace)
         recommendation_cache_miss_total.labels(route="similar").inc()
 
     embedding_items = _similar_by_embeddings(movie_id, limit=limit * 2)

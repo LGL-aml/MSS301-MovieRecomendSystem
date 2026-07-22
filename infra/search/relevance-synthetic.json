@@ -1,0 +1,2368 @@
+[
+  {
+    "query": "Kombucha",
+    "relevant": [
+      "kombucha"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "sat nhan huyen bi o inland empire",
+    "relevant": [
+      "sat-nhan-huyen-bi-o-inland-empire"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "tuc cot",
+    "relevant": [
+      "tuoc-cot"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Hisako Kanemoto",
+    "relevant": [
+      "lop-hoc-am-sat-phan-1",
+      "lop-hoc-am-sat-phan-2",
+      "luc-do-toi-chuyen-sinh-thanh-slime-nuoc-mat-dai-duong",
+      "milkysubway-tau-toc-hanh-thien-ha-ban-dien-anh",
+      "nghe-nghiep-manh-nhat-duong-nhu-khong-phai-la-anh-hung-hay-hien-triet-ma-la-nguoi-tham-dinh-tam-thoi"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Park Soo-won",
+    "relevant": [
+      "nhung-quy-co-say-xin-phan-1",
+      "nhung-quy-co-say-xin-phan-2"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Phiêu lưu Trung Quốc 2026",
+    "relevant": [
+      "lo-ban-di-van-luc",
+      "100-ngay-tro-thanh-vua",
+      "ao-giap-thuong-de-2",
+      "bach-luyen-thanh-than",
+      "bai-ca-map",
+      "bang-phong-tam-quoc",
+      "bao-thanh-thien-bich-huyet-tam-dan",
+      "bao-thanh-thien-that-hiep-ngu-nghia",
+      "bebefinn-phan-1",
+      "bebefinn-phan-2"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Sự Nghiện Ngập Hoàn Hảo",
+    "relevant": [
+      "su-nghien-ngap-hoan-hao"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "doi cam lang ac mong trong suong",
+    "relevant": [
+      "doi-cam-lang-ac-mong-trong-suong"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "tan tuyt dai song kieu tan tuyet dai song kieu",
+    "relevant": [
+      "tan-tuyet-dai-song-kieu-tan-tuyet-dai-song-kieu"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Heidi Gardner",
+    "relevant": [
+      "lien-khuc-phim-kinh-di-6",
+      "san-khau-co-hoi-thu-hai"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Daniel Espinosa",
+    "relevant": [
+      "dua-tre-thu-44"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Hành động Nhật Bản 2023",
+    "relevant": [
+      "than-kiem-samurai",
+      "an-phat-dung-gia-ban-an-anh-hung",
+      "ao-no-miburo-phan-2",
+      "biet-doi-linh-cuu-hoa-phan-3",
+      "bui-mebius",
+      "buoi-hoa-nhac-ma-nhung-bai-hat-that-lac",
+      "canh-dieu-a-kaito",
+      "canh-hoa-luan-hoi",
+      "cardfight-vanguard-divinez-genma-seisenhen",
+      "cats-eye"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Đời Tội Phạm 1984-2020",
+    "relevant": [
+      "doi-toi-pham-19842020"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "nha mai tang phan 2",
+    "relevant": [
+      "nha-mai-tang-phan-2"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "chc ban vui ve",
+    "relevant": [
+      "chuc-ban-vui-ve"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Reina Ueda",
+    "relevant": [
+      "canh-hoa-luan-hoi",
+      "chien-doi-so-1-gozyuger",
+      "mao",
+      "ngon-duoc-den",
+      "nhung-co-gai-hokkaido-cuc-ky-de-thuong",
+      "quan-ca-phe-nu-than",
+      "trieu-hoi-su-ao-den"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của John Lurie",
+    "relevant": [
+      "ve-cung-john-phan-1",
+      "ve-cung-john-phan-3"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Nhật Bản 2016",
+    "relevant": [
+      "5-centimet-tren-giay",
+      "5-centimet-tren-giay-live-action",
+      "6-vien-da-vang",
+      "ac-nu-nua-voi-truyen-ki-hoan-hon-doi-xac",
+      "anh-nhin-cua-mot-chang-trai-xinh-dep",
+      "aniki-va-toi",
+      "ao-no-miburo-phan-2",
+      "ao-no-orchestra-2nd-season",
+      "arne-no-jikenbo",
+      "bac-thay-nuoc-ngot-ramune-monkey"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Nữ Hoàng Cờ Vua",
+    "relevant": [
+      "nu-hoang-co-vua-2026"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "thien than dau tien phan 1",
+    "relevant": [
+      "thien-than-dau-tien-phan-1"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "sherlock holmes tam tu dem",
+    "relevant": [
+      "sherlock-holmes-tham-tu-dem"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Bryan Leung Kar-Yan",
+    "relevant": [
+      "anh-hung-cua-toi",
+      "chuyen-gia-bat-ma",
+      "cong-phu-bong-ro",
+      "duong-ba-ho-diem-thu-huong-1993",
+      "truong-hoc-uy-long-iii",
+      "xam-xu-quan"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Jung Hyuk-ki",
+    "relevant": [
+      "vo-si-say-don"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Hài hước Nhật Bản 1998",
+    "relevant": [
+      "100-co-ban-gai-yeu-ban-rat-rat-rat-rat-rat-nhieu-phan-1",
+      "100-co-ban-gai-yeu-ban-rat-rat-rat-rat-rat-nhieu-phan-2",
+      "100-co-ban-gai-yeu-ban-rat-rat-rat-rat-rat-nhieu-phan-3",
+      "12",
+      "6-vien-da-vang",
+      "an-phat-dung-gia-ban-an-anh-hung",
+      "anh-trai-toi-va-toi-iii-toi-khong-the-noi-toi-yeu-ban",
+      "bac-dau-than-quyen-khuc-bi-trang-cua-nhung-ten-tay-sai",
+      "ban-gai-thue-phan-1",
+      "ban-gai-thue-phan-2"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Bác Sĩ Nội Trú (Phần 2)",
+    "relevant": [
+      "bac-si-noi-tru-phan-2"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "sieu anh hung pha hoai phan 3",
+    "relevant": [
+      "sieu-anh-hung-pha-hoai-phan-3"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "tan hen",
+    "relevant": [
+      "tan-hien"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Benedetta Parodi",
+    "relevant": [
+      "yeu-la-mu-quang-y-phan-1"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Triệu Tư Oánh",
+    "relevant": [
+      "tinh-quan"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Âu Mỹ 2024",
+    "relevant": [
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6",
+      "24-gio-chong-khung-bo-phan-7",
+      "24-gio-chong-khung-bo-phan-8",
+      "24-gio-chong-khung-bo-phan-9"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Giai điệu Của Những Giấc Mơ Của Chúng Ta",
+    "relevant": [
+      "giai-dieu-cua-nhung-giac-mo-cua-chung-ta"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "vinh biet mua he",
+    "relevant": [
+      "vinh-biet-mua-he"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "nu sat thu bok son",
+    "relevant": [
+      "nu-sat-thu-bok-soon"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Trương Tân Di",
+    "relevant": [
+      "vat-ao-dong-phuc"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Osman Ali",
+    "relevant": [
+      "hanh-phuc-bi-tri-hoan"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Thổ Nhĩ Kỳ 2026",
+    "relevant": [
+      "bao-tang-ngay-tho",
+      "dinh-huong-va-cam-chuong",
+      "mot-ban-than-khac-phan-1",
+      "mot-ban-than-khac-phan-2",
+      "mot-ban-than-khac-phan-3"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Dexter: Hồi Sinh",
+    "relevant": [
+      "dexter-hoi-sinh"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "sach ve ca",
+    "relevant": [
+      "sach-ve-ca"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "tieu nhan phog khoi dai mac",
+    "relevant": [
+      "tieu-nhan-phong-khoi-dai-mac"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Chân Nhi",
+    "relevant": [
+      "khong-bang-chung-toi-loi-khong-chung-cu",
+      "trai-tim-rung-dong"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Mariska Hargitay",
+    "relevant": [
+      "me-jayne-yeu-dau-cua-toi"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Philippines 2025",
+    "relevant": [
+      "ac-mong-tuyet-voi",
+      "ai-cung-biet-juan",
+      "bong-hong-thu-18",
+      "chau-bia-gin-cuoi",
+      "last-shift",
+      "magellan",
+      "manh-ky-uc-dac-biet",
+      "nguoi-ban-cua-ba",
+      "nguoi-trung-so",
+      "nguoi-tung-thuong"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Trạm Kế Tiếp Là Hạnh Phúc",
+    "relevant": [
+      "tram-ke-tiep-la-hanh-phuc"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "alkhallat loat phim quy tac o sa mac",
+    "relevant": [
+      "alkhallat-loat-phim-quy-tac-o-sa-mac"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "bit doi tu bao",
+    "relevant": [
+      "biet-doi-tu-bao"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tình cảm Trung Quốc 2024",
+    "relevant": [
+      "vong-xoay-tinh-thu"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Steven Soderbergh",
+    "relevant": [
+      "manh-ghep",
+      "nu-than-tinh-yeu-than-ai-tinh"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Âu Mỹ 2024",
+    "relevant": [
+      "spartacus-gia-toc-ashur",
+      "dan-dau-mo",
+      "12-nguoi-dan-ong-gian-du-1997",
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Đại Chúa Tể 3D",
+    "relevant": [
+      "dai-chua-te-3d"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "hoang phi khong giang vo duc",
+    "relevant": [
+      "hoang-phi-khong-giang-vo-duc"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "con song cuoc doi phn 1",
+    "relevant": [
+      "con-song-cuoc-doi-phan-1"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Tsuyoshi Koyama",
+    "relevant": [
+      "co-nang-mot-sach",
+      "toi-tro-thanh-huyen-thoai-sau-tran-chien-cuoi-cung-keo-dai-10-nam",
+      "tu-bi-lu-mo-den-ap-dao"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Đỗ Nam",
+    "relevant": [
+      "o-day-co-nang"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Hình Sự Đức 2003",
+    "relevant": [
+      "chuyen-xay-ra-tren-dao",
+      "cong-dan-tu-xu",
+      "dao-tac-phan-1",
+      "dao-tac-phan-2",
+      "nhan-chung-cuoi-cung-phan-1",
+      "nhan-chung-cuoi-cung-phan-2",
+      "nhin-xuong-vuc-tham",
+      "qua-nhanh-qua-nguy-hiem",
+      "qua-nhanh-qua-nguy-hiem-2",
+      "sat-nhan-dien-loan"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Rage",
+    "relevant": [
+      "rage"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "anh nhin cua mot chang trai xinh dep",
+    "relevant": [
+      "anh-nhin-cua-mot-chang-trai-xinh-dep"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "vao ma gioi roi day iruma kun pan 1",
+    "relevant": [
+      "vao-ma-gioi-roi-day-irumakun-phan-1"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Sam Jay",
+    "relevant": [
+      "sam-jay-gio-tay-chao-hoac-ban-toi"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Nhật Bản 2026",
+    "relevant": [
+      "haibara-choi-lai-tuoi-teen"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tình cảm Trung Quốc 2026",
+    "relevant": [
+      "chuong-thuong-te-mi",
+      "180-ngay-tai-khoi-dong-ke-hoach",
+      "anh-yeu-em-sau-dam-yeu-em-say-dam",
+      "ba-bau-chay-tron",
+      "bach-hoa-sat",
+      "bang-ho-trong-sinh-so-kieu-truyen-2",
+      "bay-kiep-may-man",
+      "biet-doi-tu-bao",
+      "can-ke-bong-toi",
+      "cay-sinh-menh"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Bill & Ted Giải Cứu Thế Giới",
+    "relevant": [
+      "bill-ted-giai-cuu-the-gioi"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "hua voi em muoi nam hen uoc 10 nam",
+    "relevant": [
+      "hua-voi-em-muoi-nam-hen-uoc-10-nam"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "con trai cong toc tuyen bo se khong yeu toi nhung van ton tho toi",
+    "relevant": [
+      "con-trai-cong-tuoc-tuyen-bo-se-khong-yeu-toi-nhung-van-ton-tho-toi"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Toshihito Kokubo",
+    "relevant": [
+      "khong-the-lien-lac-duoc"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Serge Ioan Celebidachi",
+    "relevant": [
+      "ca-vat-vang"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Âu Mỹ 2018",
+    "relevant": [
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6",
+      "24-gio-chong-khung-bo-phan-7",
+      "24-gio-chong-khung-bo-phan-8",
+      "24-gio-chong-khung-bo-phan-9"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Mắt đền Mắt",
+    "relevant": [
+      "mat-den-mat-2022"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "thu thach than tuong",
+    "relevant": [
+      "thu-thach-than-tuong"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "gai cuu the gioi phan 4",
+    "relevant": [
+      "giai-cuu-the-gioi-phan-4"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Kim Hyun-seo",
+    "relevant": [
+      "thuy-trieu-tinh-yeu-phan-1",
+      "thuy-trieu-tinh-yeu-phan-2",
+      "tinh-yeu-va-toi-loi-2026"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Quốc Gia Khác 2025",
+    "relevant": [
+      "khoa-hoc"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Âu Mỹ 2026",
+    "relevant": [
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6",
+      "24-gio-chong-khung-bo-phan-7",
+      "24-gio-chong-khung-bo-phan-8",
+      "24-gio-chong-khung-bo-phan-9"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Cây cam ở nhà cậu ấy nhưng quả cam luôn rơi sang nhà tôi",
+    "relevant": [
+      "cay-cam-o-nha-cau-ay-nhung-qua-cam-luon-roi-sang-nha-toi"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "than an",
+    "relevant": [
+      "than-an-1996"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "24 gio chong khung bo pan 2",
+    "relevant": [
+      "24-gio-chong-khung-bo-phan-2"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Jacqueline Muench",
+    "relevant": [
+      "danh-cap-qua-khu-2024",
+      "nguoi-dep-va-quai-la",
+      "san-ho-den",
+      "yeu-duoc-chua"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Alfred Gough",
+    "relevant": [
+      "thi-tran-smallville-phan-1",
+      "thi-tran-smallville-phan-10",
+      "thi-tran-smallville-phan-2",
+      "thi-tran-smallville-phan-3",
+      "thi-tran-smallville-phan-4",
+      "thi-tran-smallville-phan-5",
+      "thi-tran-smallville-phan-6",
+      "thi-tran-smallville-phan-7",
+      "thi-tran-smallville-phan-8",
+      "thi-tran-smallville-phan-9"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Hành động Ấn Độ 2026",
+    "relevant": [
+      "120-nguoi-dung-cam",
+      "aaryan",
+      "akaal-the-unconquered",
+      "chatha-pacha-chiec-nhan-cua-rowdies",
+      "chien-tranh-giua-cac-vi-sao-tam-nhin-phan-1",
+      "chien-tranh-giua-cac-vi-sao-tam-nhin-phan-2",
+      "chien-tranh-giua-cac-vi-sao-tam-nhin-phan-3",
+      "dac-vu-mi7",
+      "dau-nanh",
+      "diep-vien-2025"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Chạm",
+    "relevant": [
+      "cham-2026"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "gia toc rong phan 3",
+    "relevant": [
+      "gia-toc-rong-phan-3"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "lop hoc phi nhan loai cua tay giao ghet con nguoi jingai kyoushitsu no ningengirai kyoushi",
+    "relevant": [
+      "lop-hoc-phi-nhan-loai-cua-thay-giao-ghet-con-nguoi-jingai-kyoushitsu-no-ningengirai-kyoushi"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Naveen Kaushik",
+    "relevant": [
+      "diep-vien-2025",
+      "tinh-yeu-trong-thanh-pho"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Eddie Chen",
+    "relevant": [
+      "buoi-sang-sau"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Bí ẩn Canada 2026",
+    "relevant": [
+      "56-ngay",
+      "biet-doi-dap-pha",
+      "cong-ly-dich-thuc",
+      "cuoc-mo-rong-phan-1",
+      "cuoc-mo-rong-phan-2",
+      "cuoc-mo-rong-phan-3",
+      "cuoc-mo-rong-phan-4",
+      "cuoc-mo-rong-phan-5",
+      "cuoc-mo-rong-phan-6",
+      "ky-an-nghi"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Golden Kamuy (Phần 3)",
+    "relevant": [
+      "golden-kamuy-phan-3"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "pete rose vinh quang va loi lam",
+    "relevant": [
+      "pete-rose-vinh-quang-va-loi-lam"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "danh tih gia perfil falso phan 1",
+    "relevant": [
+      "danh-tinh-gia-perfil-falso-phan-1"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Eden Sher",
+    "relevant": [
+      "gia-dinh-heck-phan-1",
+      "gia-dinh-heck-phan-2",
+      "gia-dinh-heck-phan-3",
+      "gia-dinh-heck-phan-4",
+      "gia-dinh-heck-phan-5",
+      "gia-dinh-heck-phan-6",
+      "gia-dinh-heck-phan-7",
+      "gia-dinh-heck-phan-8",
+      "gia-dinh-heck-phan-9",
+      "star-va-cuoc-chien-voi-cac-the-luc-yeu-quai-phan-1"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Shane Fleming",
+    "relevant": [
+      "nhat-ki-covid-new-york"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Hài hước Hàn Quốc 2019",
+    "relevant": [
+      "bac-si-dao-hoang",
+      "nu-hon-bung-no",
+      "thoi-vang-son",
+      "mong-ngay-mai-den",
+      "an-phat-dung-gia-ban-an-anh-hung",
+      "baby-den-roi",
+      "bai-hoc-dang-doi",
+      "ban-trai-theo-yeu-cau",
+      "bi-mat-nang-fangirl",
+      "biet-doi-sieu-kho"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Griya: Rahsia Seorang Lelaki",
+    "relevant": [
+      "griya-rahsia-seorang-lelaki"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "su that kho chap nhan",
+    "relevant": [
+      "su-that-kho-chap-nhan"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "chuyen van pong phan 2",
+    "relevant": [
+      "chuyen-van-phong-phan-2"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Sebastian Vázquez",
+    "relevant": [
+      "phi-vu-bao-to"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Lạc Kiến Vi",
+    "relevant": [
+      "co-mot-la-thu-gui-tu-thanh-pho-cang"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Âu Mỹ 2014",
+    "relevant": [
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6",
+      "24-gio-chong-khung-bo-phan-7",
+      "24-gio-chong-khung-bo-phan-8",
+      "24-gio-chong-khung-bo-phan-9"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Trận Địa Tử Thần",
+    "relevant": [
+      "tran-dia-tu-than"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "khai giap chan truyen yoroi shin den samurai troopers",
+    "relevant": [
+      "khai-giap-chan-truyen-yoroi-shin-den-samurai-troopers"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "doi dac nhiem swat pan 6",
+    "relevant": [
+      "doi-dac-nhiem-swat-phan-6"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Peter Serafinowicz",
+    "relevant": [
+      "bi-mat-trieu-do-phan-1",
+      "bi-mat-trieu-do-phan-2",
+      "nguoi-hung-bo-xanh-phan-1",
+      "nguoi-hung-bo-xanh-phan-2"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Sameer Saxena",
+    "relevant": [
+      "mo-chuyen-phap-ly-phan-1",
+      "mo-chuyen-phap-ly-phan-2"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tình cảm Hàn Quốc 2025",
+    "relevant": [
+      "bac-si-dao-hoang",
+      "nu-hon-bung-no",
+      "mong-ngay-mai-den",
+      "am-thanh-cua-hoa",
+      "anh-sang-cua-doi-ta",
+      "big-mouth",
+      "cac-te-bao-cua-yumi-phan-3",
+      "cam-do-toi-loi-dan-ong-va-dan-ba",
+      "cam-nang-yeu",
+      "chay-den-ben-em-voi-van-toc-493km"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Cha Mẹ Chị Và Em",
+    "relevant": [
+      "cha-me-chi-va-em"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "che nhao kevin hart",
+    "relevant": [
+      "che-nhao-kevin-hart"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "quai vat ben",
+    "relevant": [
+      "quai-vat-bien"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Đoàn Nghi Hiên",
+    "relevant": [
+      "thuong-nguyen-do"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Vince Chong",
+    "relevant": [
+      "dep-tiem-ca-phe"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Hài hước Hàn Quốc 2026",
+    "relevant": [
+      "bac-si-dao-hoang",
+      "nu-hon-bung-no",
+      "thoi-vang-son",
+      "mong-ngay-mai-den",
+      "an-phat-dung-gia-ban-an-anh-hung",
+      "baby-den-roi",
+      "bai-hoc-dang-doi",
+      "ban-trai-theo-yeu-cau",
+      "bi-mat-nang-fangirl",
+      "biet-doi-sieu-kho"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Giây Phút Ấy Vượt Giới Hạn",
+    "relevant": [
+      "giay-phut-ay-vuot-gioi-han"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "truong nguyet tan minh",
+    "relevant": [
+      "truong-nguyet-tan-minh"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "em la niem vui den mon",
+    "relevant": [
+      "em-la-niem-vui-den-muon"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Li Gengxi",
+    "relevant": [
+      "thoi-dai-cuong-da"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tài Liệu Âu Mỹ 2021",
+    "relevant": [
+      "san-bang-san-choi"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Âu Mỹ 2025",
+    "relevant": [
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6",
+      "24-gio-chong-khung-bo-phan-7",
+      "24-gio-chong-khung-bo-phan-8",
+      "24-gio-chong-khung-bo-phan-9"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Gia Nghiệp",
+    "relevant": [
+      "gia-nghiep"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "ba chu 2",
+    "relevant": [
+      "ba-chu-2"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "tyet",
+    "relevant": [
+      "tuyet"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Vin Diesel",
+    "relevant": [
+      "qua-nhanh-qua-nguy-hiem",
+      "qua-nhanh-qua-nguy-hiem-10",
+      "qua-nhanh-qua-nguy-hiem-4",
+      "qua-nhanh-qua-nguy-hiem-5-phi-vu-rio",
+      "qua-nhanh-qua-nguy-hiem-6",
+      "qua-nhanh-qua-nguy-hiem-7",
+      "qua-nhanh-qua-nguy-hiem-8",
+      "qua-nhanh-qua-nguy-hiem-9-huyen-thoai-toc-do"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Vũ Anh Tường",
+    "relevant": [
+      "lang-mo-mac-kim"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Hình Sự Âu Mỹ 2024",
+    "relevant": [
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6",
+      "24-gio-chong-khung-bo-phan-7",
+      "24-gio-chong-khung-bo-phan-8",
+      "24-gio-chong-khung-bo-phan-9",
+      "56-ngay"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Lá Chắn Dối Trá (Lớp Vỏ Dối Trá)",
+    "relevant": [
+      "la-chan-doi-tra-lop-vo-doi-tra"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "thi tran smallville phan 8",
+    "relevant": [
+      "thi-tran-smallville-phan-8"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "vu dieu tra lucy leby",
+    "relevant": [
+      "vu-dieu-tra-lucy-letby"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Michelle Buteau",
+    "relevant": [
+      "chuyen-sinh-ton-cua-co-nang-ngoai-co-phan-1",
+      "chuyen-sinh-ton-cua-co-nang-ngoai-co-phan-2",
+      "chuyen-sinh-ton-cua-co-nang-ngoai-co-phan-3",
+      "cuc-cung"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Trương Ngọc Quang",
+    "relevant": [
+      "hau-vua-nhu-hau-cop"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tài Liệu Âu Mỹ 2024",
+    "relevant": [
+      "100-nam-warner-bros-nhung-dieu-tao-nen-giac-mo",
+      "adrienne",
+      "albert-brooks-bao-ve-doi-toi",
+      "ali-va-cavett-cau-chuyen-cua-nhung-doan-bang",
+      "americas-sweethearts-doi-co-vu-dallas-cowboys-phan-1",
+      "americas-sweethearts-doi-co-vu-dallas-cowboys-phan-2",
+      "americas-sweethearts-doi-co-vu-dallas-cowboys-phan-3",
+      "an-mang-los-angeles",
+      "an-mang-new-york-phan-1",
+      "an-mang-new-york-phan-2"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Con Người Đấu Với Hamster",
+    "relevant": [
+      "con-nguoi-dau-voi-hamster"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "hoa dang tan the",
+    "relevant": [
+      "hoa-dang-tan-the"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "huyen thai korra phan 4",
+    "relevant": [
+      "huyen-thoai-korra-phan-4"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Neb Chupin",
+    "relevant": [
+      "cong-dan-tu-xu",
+      "wrongful-death-2-dong-mau"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Khoa Học Âu Mỹ 2023",
+    "relevant": [
+      "ham-silo-phan-1"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tình cảm Âu Mỹ 2026",
+    "relevant": [
+      "georgia-ginny",
+      "2-trai-tim",
+      "27-lan-cuoi",
+      "50-lan-hen-dau-tien",
+      "94-chua-phai-la-het",
+      "aladdin",
+      "anh-la-so-may",
+      "bai-ca-chien-thang-phan-1",
+      "ban-be-hang-xom-phan-1",
+      "bay-gio-va-mai-mai"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Cơn Thịnh Nộ",
+    "relevant": [
+      "con-thinh-no"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "luc luong marshals",
+    "relevant": [
+      "luc-luong-marshals"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "con sau",
+    "relevant": [
+      "chon-sau"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Kôji Makimura",
+    "relevant": [
+      "aniki-va-toi",
+      "me-cung-tinh-yeu",
+      "so-phan-trong-chiec-mat-na-thien-than-khoa-than",
+      "tinh-yeu-o-nga-tu-duong"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Viễn tưởng Âu Mỹ 2015",
+    "relevant": [
+      "the-gioi-cua-phat-xit-phan-1"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Âu Mỹ 2026",
+    "relevant": [
+      "spartacus-gia-toc-ashur",
+      "dan-dau-mo",
+      "12-nguoi-dan-ong-gian-du-1997",
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Sư Huynh Trúng Tà",
+    "relevant": [
+      "su-huynh-trung-ta"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "nhat ky theo doi vi hon the tu nhan minh la nu phu phan dien",
+    "relevant": [
+      "nhat-ky-theo-doi-vi-hon-the-tu-nhan-minh-la-nu-phu-phan-dien"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "wicked mot dem tyet dieu",
+    "relevant": [
+      "wicked-mot-dem-tuyet-dieu"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Lee Sun-bin",
+    "relevant": [
+      "cau-lac-bo-ban-bi-mat",
+      "ke-bi-xoa-so",
+      "nhung-quy-co-say-xin-phan-1",
+      "nhung-quy-co-say-xin-phan-2"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Nhật Bản 2017",
+    "relevant": [
+      "tanya-chien-ky-phan-1"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tài Liệu Âu Mỹ 2021",
+    "relevant": [
+      "100-nam-warner-bros-nhung-dieu-tao-nen-giac-mo",
+      "adrienne",
+      "albert-brooks-bao-ve-doi-toi",
+      "ali-va-cavett-cau-chuyen-cua-nhung-doan-bang",
+      "americas-sweethearts-doi-co-vu-dallas-cowboys-phan-1",
+      "americas-sweethearts-doi-co-vu-dallas-cowboys-phan-2",
+      "americas-sweethearts-doi-co-vu-dallas-cowboys-phan-3",
+      "an-mang-los-angeles",
+      "an-mang-new-york-phan-1",
+      "an-mang-new-york-phan-2"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Bé Kaya Không Đáng Sợ",
+    "relevant": [
+      "be-kaya-khong-dang-so"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "chuoi tan cong chien tranh mang trong bau cu hoa ky",
+    "relevant": [
+      "chuoi-tan-cong-chien-tranh-mang-trong-bau-cu-hoa-ky"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "ap luc",
+    "relevant": [
+      "ap-luc"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Tyson Fury",
+    "relevant": [
+      "o-nha-cung-gia-dinh-fury-phan-1",
+      "o-nha-cung-gia-dinh-fury-phan-2",
+      "tyson-fury-vs-arslanbek-makhmudov"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Hài hước Nhật Bản 2025",
+    "relevant": [
+      "lich-su-den-toi-cua-nu-phan-dien-tai-sinh"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Ba Lan 2026",
+    "relevant": [
+      "ban-toi-chet-ca-roi-wszyscy-moi-przyjaciele-nie-yj",
+      "chuot-whizzy-tren-thien-duong-myi-pati-do-nebe",
+      "mau-ta-ac-den-kolory-za-czer",
+      "nhung-dua-tre-nhuom-chi-oowiane-dzieci",
+      "nhung-ngon-lua",
+      "podlasie"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Vương Quốc Ma Thuật (Phần 1)",
+    "relevant": [
+      "vuong-quoc-ma-thuat-phan-1"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "doi tham tu cuu an mang luc nua dem",
+    "relevant": [
+      "doi-tham-tu-cuu-an-mang-luc-nua-dem"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "nu ba vung",
+    "relevant": [
+      "nu-ba-vuong"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Vu Dình Toàn",
+    "relevant": [
+      "gia-dinh-phep-thuat"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của James Ashcroft",
+    "relevant": [
+      "luat-le-cua-jenny-pen"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Chile 2026",
+    "relevant": [
+      "nguoi-nam-giu-su-that-alguien-tiene-que-saber"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Tình Yêu Mãnh Liệt",
+    "relevant": [
+      "tinh-yeu-manh-liet"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "trang xe",
+    "relevant": [
+      "trang-xe"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "ichijouma mankisugurashi",
+    "relevant": [
+      "ichijouma-mankitsugurashi"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Elton John",
+    "relevant": [
+      "kingsman-to-chuc-hoang-kim"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Jared Cohn",
+    "relevant": [
+      "di-san"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Trung Quốc 2018",
+    "relevant": [
+      "100-ngay-tro-thanh-vua",
+      "180-ngay-tai-khoi-dong-ke-hoach",
+      "anh-hung-doi-thuong-binh-pham-anh-hung",
+      "anh-hung-trung-hoa-phong-van-tai-khoi-2022",
+      "anh-sang-dem-toi-hac-da-cao-bach",
+      "anh-yeu-em-sau-dam-yeu-em-say-dam",
+      "ao-giap-thuong-de-2",
+      "ba-bau-chay-tron",
+      "ba-chu-2",
+      "ba-duong-luan-hoi"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Nhất Bàn Đại Kỳ",
+    "relevant": [
+      "nhat-ban-dai-ky"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "snowball earth trai dat dong bang",
+    "relevant": [
+      "snowball-earth-trai-dat-dong-bang"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "chuyen tinh silm",
+    "relevant": [
+      "chuyen-tinh-silom"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Quốc Tuấn",
+    "relevant": [
+      "ha-noi-mua-dong-nam-46",
+      "mui-pho"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Lo Chi-Leung",
+    "relevant": [
+      "hung-thu-bien-mat"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chiến Tranh Ấn Độ 2026",
+    "relevant": [
+      "120-nguoi-dung-cam",
+      "nguoi-anh-hung-21-tuoi",
+      "ranh-gioi"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Truy Nã Đặc Biệt: Tin Tặc Tuổi Mới Lớn",
+    "relevant": [
+      "truy-na-dac-biet-tin-tac-tuoi-moi-lon"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "xoay so phan 2",
+    "relevant": [
+      "xoay-so-phan-2"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "kiem lam texs biet dong texas",
+    "relevant": [
+      "kiem-lam-texas-biet-dong-texas"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Kelly Burke",
+    "relevant": [
+      "trai-suc-vat"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Phan Quang Binh Nguyen",
+    "relevant": [
+      "canh-dong-bat-tan"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Âu Mỹ 2023",
+    "relevant": [
+      "spartacus-gia-toc-ashur",
+      "dan-dau-mo",
+      "12-nguoi-dan-ong-gian-du-1997",
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Minh Châu Kỳ Đàm (Phần 2)",
+    "relevant": [
+      "minh-chau-ky-dam-phan-2"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "leo nui",
+    "relevant": [
+      "leo-nui"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "bao thu",
+    "relevant": [
+      "bao-thu-2026"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Jon Michael Hill",
+    "relevant": [
+      "cam-ket-thoa-man-tot-cung"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Sathanapong Limwongthong",
+    "relevant": [
+      "nhu-thuo-ban-dau",
+      "tien-tri-tinh-yeu"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Bí ẩn Âu Mỹ 2026",
+    "relevant": [
+      "56-ngay",
+      "ac-mong-tren-pho-elm",
+      "anh-em-duoi-lan-dan",
+      "bac-si-phap-y",
+      "bac-si-watson-phan-1",
+      "bi-an-thi-tran-widows-bay",
+      "biet-doi-dap-pha",
+      "biet-doi-quy-rang-va-mong-vuot",
+      "bon-nguoi",
+      "ca-voi-sat-thu"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Gia đình Heck (Phần 2)",
+    "relevant": [
+      "gia-dinh-heck-phan-2"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "ran chin dau dot bien",
+    "relevant": [
+      "ran-chin-dau-dot-bien"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "cay snh menh",
+    "relevant": [
+      "cay-sinh-menh"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Lê Vũ Long",
+    "relevant": [
+      "nguoi-dan-ba-mong-du"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Lâm Thanh",
+    "relevant": [
+      "mua-he-nhung-nam-80",
+      "phong-vu"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Âu Mỹ 2019",
+    "relevant": [
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6",
+      "24-gio-chong-khung-bo-phan-7",
+      "24-gio-chong-khung-bo-phan-8",
+      "24-gio-chong-khung-bo-phan-9"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Tuyệt Địa Đào Vong",
+    "relevant": [
+      "tuyet-dia-dao-vong"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "do ki phan 4",
+    "relevant": [
+      "do-ki-phan-4"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "truong trung hoc tan vo phn 2",
+    "relevant": [
+      "truong-trung-hoc-tan-vo-phan-2"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Rain",
+    "relevant": [
+      "bi-mat-calabasas",
+      "biet-luyen",
+      "canh-dieu-a-kaito",
+      "chiec-dau-phan-1",
+      "cho-san-cong-ly-phan-1",
+      "cho-san-cong-ly-phan-2",
+      "chuyen-van-phong-phan-1",
+      "chuyen-van-phong-phan-2",
+      "chuyen-van-phong-phan-3",
+      "chuyen-van-phong-phan-4"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Khoa Học Âu Mỹ 2026",
+    "relevant": [
+      "rick-va-morty-phan-9"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Trung Quốc 2020",
+    "relevant": [
+      "100-ngay-tro-thanh-vua",
+      "180-ngay-tai-khoi-dong-ke-hoach",
+      "anh-hung-doi-thuong-binh-pham-anh-hung",
+      "anh-hung-trung-hoa-phong-van-tai-khoi-2022",
+      "anh-sang-dem-toi-hac-da-cao-bach",
+      "anh-yeu-em-sau-dam-yeu-em-say-dam",
+      "ao-giap-thuong-de-2",
+      "ba-bau-chay-tron",
+      "ba-chu-2",
+      "ba-duong-luan-hoi"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Liệt Hoả Chiến Xa",
+    "relevant": [
+      "liet-hoa-chien-xa"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "ky an tren doi tuyet anatomie d une chute",
+    "relevant": [
+      "ky-an-tren-doi-tuyet-anatomie-dune-chute"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "hoc cach chen dau",
+    "relevant": [
+      "hoc-cach-chien-dau"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Bành Sĩ Đằng",
+    "relevant": [
+      "tham-hoa-bien-sau"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Chu Duệ Bân",
+    "relevant": [
+      "truong-ca-hanh"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Nhật Bản 2025",
+    "relevant": [
+      "5-centimet-tren-giay",
+      "5-centimet-tren-giay-live-action",
+      "6-vien-da-vang",
+      "ac-nu-nua-voi-truyen-ki-hoan-hon-doi-xac",
+      "anh-nhin-cua-mot-chang-trai-xinh-dep",
+      "aniki-va-toi",
+      "ao-no-miburo-phan-2",
+      "ao-no-orchestra-2nd-season",
+      "arne-no-jikenbo",
+      "bac-thay-nuoc-ngot-ramune-monkey"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Huyền Thoại Đưa Thư",
+    "relevant": [
+      "huyen-thoai-dua-thu"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "chao mung den voi lop hoc de cao thuc luc phan 1",
+    "relevant": [
+      "chao-mung-den-voi-lop-hoc-de-cao-thuc-luc-phan-1"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "cuong phog bong toi phan 3",
+    "relevant": [
+      "cuong-phong-bong-toi-phan-3"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Vern Van Winkle",
+    "relevant": [
+      "tin-tuc-thi-tran-nho-kpvm-pahrump"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Eric Laneuville",
+    "relevant": [
+      "danh-sach-khach-hang-phan-1",
+      "danh-sach-khach-hang-phan-2"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Trung Quốc 2026",
+    "relevant": [
+      "100-ngay-tro-thanh-vua",
+      "180-ngay-tai-khoi-dong-ke-hoach",
+      "anh-hung-doi-thuong-binh-pham-anh-hung",
+      "anh-hung-trung-hoa-phong-van-tai-khoi-2022",
+      "anh-sang-dem-toi-hac-da-cao-bach",
+      "anh-yeu-em-sau-dam-yeu-em-say-dam",
+      "ao-giap-thuong-de-2",
+      "ba-bau-chay-tron",
+      "ba-chu-2",
+      "ba-duong-luan-hoi"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Truyền Thuyết về Vox Machina (Phần 3)",
+    "relevant": [
+      "truyen-thuyet-ve-vox-machina-phan-3"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "hai vc cung kevin hart",
+    "relevant": [
+      "hai-vc-cung-kevin-hart"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "chuen di gap me",
+    "relevant": [
+      "chuyen-di-gap-me"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Qishan Ye",
+    "relevant": [
+      "hoa-giang-ho-bat-luong-soai"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Mickey Down",
+    "relevant": [
+      "phan-dau-phan-1",
+      "phan-dau-phan-2",
+      "phan-dau-phan-3",
+      "phan-dau-phan-4"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tài Liệu Âu Mỹ 2015",
+    "relevant": [
+      "100-nam-warner-bros-nhung-dieu-tao-nen-giac-mo",
+      "adrienne",
+      "albert-brooks-bao-ve-doi-toi",
+      "ali-va-cavett-cau-chuyen-cua-nhung-doan-bang",
+      "americas-sweethearts-doi-co-vu-dallas-cowboys-phan-1",
+      "americas-sweethearts-doi-co-vu-dallas-cowboys-phan-2",
+      "americas-sweethearts-doi-co-vu-dallas-cowboys-phan-3",
+      "an-mang-los-angeles",
+      "an-mang-new-york-phan-1",
+      "an-mang-new-york-phan-2"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Bài Ca Chiến Thắng (Phần 4)",
+    "relevant": [
+      "bai-ca-chien-thang-phan-4"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "thieu dot con tim",
+    "relevant": [
+      "thieu-dot-con-tim"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "golden kamuy phn 5",
+    "relevant": [
+      "golden-kamuy-phan-5"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Fabrizio Gifuni",
+    "relevant": [
+      "aspromonte-vung-dat-bi-lang-quen",
+      "nguon-von-nhan-luc"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Sue Tenney",
+    "relevant": [
+      "dong-song-trinh-nu-phan-1",
+      "dong-song-trinh-nu-phan-2",
+      "dong-song-trinh-nu-phan-3",
+      "dong-song-trinh-nu-phan-4",
+      "dong-song-trinh-nu-phan-5",
+      "dong-song-trinh-nu-phan-6",
+      "dong-song-trinh-nu-phan-7"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Phiêu lưu Trung Quốc 2024",
+    "relevant": [
+      "lo-ban-di-van-luc",
+      "100-ngay-tro-thanh-vua",
+      "ao-giap-thuong-de-2",
+      "bach-luyen-thanh-than",
+      "bai-ca-map",
+      "bang-phong-tam-quoc",
+      "bao-thanh-thien-bich-huyet-tam-dan",
+      "bao-thanh-thien-that-hiep-ngu-nghia",
+      "bebefinn-phan-1",
+      "bebefinn-phan-2"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Hài Cốt (Phần 3)",
+    "relevant": [
+      "hai-cot-phan-3"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "fake fact lips",
+    "relevant": [
+      "fake-fact-lips"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "tay trag",
+    "relevant": [
+      "tay-trang-2023"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Eve Macklin",
+    "relevant": [
+      "doi-cam-lang-ac-mong-trong-suong",
+      "your-fault-london"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Đang cập nhật",
+    "relevant": [
+      "100-co-ban-gai-yeu-ban-rat-rat-rat-rat-rat-nhieu-phan-2",
+      "100-co-ban-gai-yeu-ban-rat-rat-rat-rat-rat-nhieu-phan-3",
+      "ac-nu-nua-voi-truyen-ki-hoan-hon-doi-xac",
+      "bac-dau-than-quyen-khuc-bi-trang-cua-nhung-ten-tay-sai",
+      "bui-mebius",
+      "chien-binh-anh-sang-teo",
+      "chien-tranh-giua-cac-vi-sao-tam-nhin-phan-1",
+      "chien-tranh-giua-cac-vi-sao-tam-nhin-phan-2",
+      "chien-tranh-giua-cac-vi-sao-tam-nhin-phan-3",
+      "chon-ngay-phi-thang"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Hàn Quốc 2022",
+    "relevant": [
+      "bac-si-dao-hoang",
+      "nu-hon-bung-no",
+      "thoi-vang-son",
+      "mong-ngay-mai-den",
+      "1-trieu-won",
+      "9-lan-nguoc-thoi-gian",
+      "am-thanh-cua-hoa",
+      "anh-sang-cua-doi-ta",
+      "baby-den-roi",
+      "bac-si-shin"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Tình Một Đêm (Dính Bầu)",
+    "relevant": [
+      "tinh-mot-dem-dinh-bau"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "dau vo sinh tu",
+    "relevant": [
+      "dau-vo-sinh-tu-2026"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "muc do hao cam cua matsurika chan da vot nguong",
+    "relevant": [
+      "muc-do-hao-cam-cua-matsurikachan-da-vuot-nguong"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Diana Lin Xiaojie",
+    "relevant": [
+      "cau-chuyen-canh-sat-dong-bac-3"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Mark Levin",
+    "relevant": [
+      "mua-giao-phoi"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Trung Quốc 2023",
+    "relevant": [
+      "180-ngay-tai-khoi-dong-ke-hoach",
+      "anh-chai-va-anh-mieu",
+      "anh-hung-doi-thuong-binh-pham-anh-hung",
+      "anh-hung-trung-hoa-phong-van-tai-khoi-2022",
+      "anh-sang-dem-toi-hac-da-cao-bach",
+      "anh-yeu-em-sau-dam-yeu-em-say-dam",
+      "ba-chu-2",
+      "bach-da-lau",
+      "bach-hoa-sat",
+      "bach-luyen-thanh-than"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Người Tù Bị Giam Cầm",
+    "relevant": [
+      "nguoi-tu-bi-giam-cam"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "luu quang chi thanh",
+    "relevant": [
+      "luu-quang-chi-thanh"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "nguoi hau phong bi an pan 3",
+    "relevant": [
+      "nguoi-hau-phong-bi-an-phan-3"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Kentaro Ito",
+    "relevant": [
+      "golden-kamuy-phan-1",
+      "golden-kamuy-phan-2",
+      "golden-kamuy-phan-3",
+      "golden-kamuy-phan-4",
+      "golden-kamuy-phan-5",
+      "tu-bi-lu-mo-den-ap-dao"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Catherine Touzet",
+    "relevant": [
+      "mua-he-36-lete-36"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Chính kịch Âu Mỹ 2003",
+    "relevant": [
+      "spartacus-gia-toc-ashur",
+      "dan-dau-mo",
+      "12-nguoi-dan-ong-gian-du-1997",
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Cửu Châu Long Quý",
+    "relevant": [
+      "cuu-chau-long-quy"
+    ],
+    "query_type": "title",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "canh bac pho dem",
+    "relevant": [
+      "canh-bac-pho-dem"
+    ],
+    "query_type": "no_diacritics",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "the gioi otome game that khac nghiet voi nhn vat quan chung phan 2",
+    "relevant": [
+      "the-gioi-otome-game-that-khac-nghiet-voi-nhan-vat-quan-chung-phan-2"
+    ],
+    "query_type": "typo",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "Zhang Benyu",
+    "relevant": [
+      "phi-tri-nhan-sinh",
+      "phi-tri-nhan-sinh-2",
+      "phi-tri-nhan-sinh-3",
+      "tro-lai-hu-khong"
+    ],
+    "query_type": "person",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim của Đồng Huy",
+    "relevant": [
+      "dich-nhan-kiet-thong-thien-huyen-an",
+      "than-mo"
+    ],
+    "query_type": "director",
+    "provenance": "synthetic_v1"
+  },
+  {
+    "query": "phim Tâm Lý Âu Mỹ 2007",
+    "relevant": [
+      "2-trai-tim",
+      "24-gio-chong-khung-bo-phan-1",
+      "24-gio-chong-khung-bo-phan-2",
+      "24-gio-chong-khung-bo-phan-3",
+      "24-gio-chong-khung-bo-phan-4",
+      "24-gio-chong-khung-bo-phan-5",
+      "24-gio-chong-khung-bo-phan-6",
+      "24-gio-chong-khung-bo-phan-7",
+      "24-gio-chong-khung-bo-phan-8",
+      "24-gio-chong-khung-bo-phan-9"
+    ],
+    "query_type": "intent",
+    "provenance": "synthetic_v1"
+  }
+]

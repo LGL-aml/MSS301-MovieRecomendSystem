@@ -192,6 +192,82 @@ def telemetry_health(db: Session, window_days: int = 7) -> dict:
     return {"window_days": window_days, "status": overall, "checks": checks}
 
 
+def demo_data_summary(db: Session, window_days: int = 7) -> dict:
+    """Identify reversible synthetic demo rows without mixing them into promotion safety."""
+    since = datetime.now(UTC) - timedelta(days=window_days)
+    impressions = int(
+        db.scalar(
+            select(func.count())
+            .select_from(RecommendationImpression)
+            .where(
+                RecommendationImpression.created_at >= since,
+                RecommendationImpression.event_id.like("demo:%"),
+            )
+        )
+        or 0
+    )
+    feedback = int(
+        db.scalar(
+            select(func.count())
+            .select_from(RecommendationFeedbackEvent)
+            .where(
+                RecommendationFeedbackEvent.created_at >= since,
+                RecommendationFeedbackEvent.event_id.like("demo:%"),
+            )
+        )
+        or 0
+    )
+    interactions = int(
+        db.scalar(
+            select(func.count())
+            .select_from(RecommendationEvent)
+            .where(
+                RecommendationEvent.timestamp >= since,
+                RecommendationEvent.user_id.like("demo-user-%"),
+            )
+        )
+        or 0
+    )
+    users = int(
+        db.scalar(
+            select(func.count(func.distinct(RecommendationEvent.user_id))).where(
+                RecommendationEvent.timestamp >= since,
+                RecommendationEvent.user_id.like("demo-user-%"),
+            )
+        )
+        or 0
+    )
+    return {
+        "active": any((impressions, feedback, interactions)),
+        "impressions": impressions,
+        "feedback": feedback,
+        "interactions": interactions,
+        "users": users,
+        "namespace": "demo:* / demo-user-*",
+        "production_eligible": False,
+    }
+
+
+def catalog_engagement_summary(db: Session, window_days: int = 7) -> dict:
+    """Site-wide catalog interactions, intentionally separate from attributed Recsys KPIs."""
+    since = datetime.now(UTC) - timedelta(days=window_days)
+    rows = db.execute(
+        select(RecommendationEvent.event_type, func.count())
+        .where(RecommendationEvent.timestamp >= since)
+        .group_by(RecommendationEvent.event_type)
+    ).all()
+    by_event_type = {str(event_type): int(count) for event_type, count in rows}
+    return {
+        "window_days": window_days,
+        "total": sum(by_event_type.values()),
+        "detail_views": by_event_type.get("view_detail", 0),
+        "plays": by_event_type.get("play", 0),
+        "favorites": by_event_type.get("favorite", 0),
+        "search_clicks": by_event_type.get("search_click", 0),
+        "by_event_type": by_event_type,
+    }
+
+
 def _feedback_by_variant(
     db: Session,
     since: datetime,

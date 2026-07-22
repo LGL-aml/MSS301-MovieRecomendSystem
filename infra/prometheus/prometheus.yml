@@ -4,6 +4,9 @@ global:
   external_labels:
     project: 'mss301-movie-platform'
 
+rule_files:
+  - /etc/prometheus/search-alerts.yml
+
 scrape_configs:
   # ==========================================
   # Prometheus tự monitor

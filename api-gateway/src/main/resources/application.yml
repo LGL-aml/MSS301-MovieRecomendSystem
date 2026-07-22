@@ -32,6 +32,12 @@ spring:
               predicates:
                 - Path=/api/stream/**
 
+            # WebSocket for realtime notifications (handshake auth via token param)
+            - id: core-service-websocket
+              uri: lb://core-service
+              predicates:
+                - Path=/ws/**
+
             - id: core-service
               uri: lb://core-service
               predicates:

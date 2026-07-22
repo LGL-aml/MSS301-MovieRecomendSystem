@@ -34,7 +34,7 @@ public class MockPaymentServiceImpl implements PaymentService {
     }
 
     @Override
-    public boolean verifyCallback(Map<String, String> params) {
+    public boolean verifyCallback(Map<String, String> params, PaymentTransaction transaction) {
         // Mock always returns true for testing
         log.info("[MOCK PAYMENT] Verifying callback: {}", params);
         return "SUCCESS".equalsIgnoreCase(params.getOrDefault("status", ""));
