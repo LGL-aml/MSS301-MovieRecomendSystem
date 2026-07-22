@@ -40,7 +40,7 @@ public class ContentAccessServiceImpl implements ContentAccessService {
             case FREEMIUM -> {
                 int freeLimit = getFreeEpisodeLimit(movie);
                 if (episodeIndex < freeLimit) {
-                    yield true; // This episode is within the free tier
+                    yield true;
                 }
                 yield hasActiveSubscription(userId);
             }
@@ -57,12 +57,10 @@ public class ContentAccessServiceImpl implements ContentAccessService {
 
     @Override
     public PremiumType getEffectivePremiumType(Movie movie) {
-        // Admin override takes priority
         if (movie.getPremiumType() != null) {
             return movie.getPremiumType();
         }
 
-        // Auto-detect: single movie → PREMIUM, series → FREEMIUM
         String episodeTotal = movie.getEpisodeTotal();
         if (episodeTotal == null || episodeTotal.isBlank()) {
             return PremiumType.PREMIUM; // Unknown = treat as single movie
@@ -72,7 +70,6 @@ public class ContentAccessServiceImpl implements ContentAccessService {
             int total = Integer.parseInt(episodeTotal.trim());
             return total <= 1 ? PremiumType.PREMIUM : PremiumType.FREEMIUM;
         } catch (NumberFormatException e) {
-            // episodeTotal could be "Full" or "Đang cập nhật" — treat as series
             return PremiumType.FREEMIUM;
         }
     }
