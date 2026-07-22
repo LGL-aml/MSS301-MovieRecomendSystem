@@ -5,6 +5,8 @@ import com.movie.userservice.client.dto.*;
 import com.movie.userservice.entity.*;
 import com.movie.userservice.enums.NotificationType;
 import com.movie.userservice.enums.SyncStatus;
+import com.movie.userservice.enums.ContentLifecycleStatus;
+import com.movie.userservice.enums.MovieSyncStatus;
 import com.movie.userservice.repository.*;
 import com.movie.userservice.service.ApiSyncService;
 import com.movie.userservice.service.NotificationService;
@@ -187,7 +189,13 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         String slug = item.getSlug();
         String externalId = item.getId();
         
-        Optional<SourceMovieMapping> mappingOpt = mappingRepository.findBySourceIdAndExternalId(source.getId(), externalId);
+        // KKPhim may change or omit its external id while retaining the same slug. The
+        // database treats both identifiers as unique, so fall back to the slug before
+        // creating a mapping. Without this lookup a re-sync attempts a second insert
+        // for an existing (source_id, source_slug) pair.
+        Optional<SourceMovieMapping> mappingOpt = mappingRepository
+                .findBySourceIdAndExternalId(source.getId(), externalId)
+                .or(() -> mappingRepository.findBySourceIdAndSourceSlug(source.getId(), slug));
         
         String newHash = item.getModified() != null ? item.getModified().getTime() : "";
         if (mappingOpt.isPresent()) {
@@ -253,6 +261,13 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         movie.setPopularityScore(isNew ? 0 : movie.getPopularityScore());
         movie.setReleaseRank(isNew ? 0 : movie.getReleaseRank());
         movie.setExternalId(externalId);
+        movie.setSyncStatus(MovieSyncStatus.HEALTHY);
+        movie.setLastSyncAt(LocalDateTime.now());
+        movie.setLastSyncError(null);
+        if (isNew) {
+            movie.setVisible(false);
+            movie.setLifecycleStatus(ContentLifecycleStatus.DRAFT);
+        }
         
         if (detail.getTmdb() != null) {
             movie.setTmdbType(detail.getTmdb().getType());

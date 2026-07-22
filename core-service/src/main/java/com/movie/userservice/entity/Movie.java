@@ -1,6 +1,8 @@
 package com.movie.userservice.entity;
 
 import com.movie.userservice.enums.PremiumType;
+import com.movie.userservice.enums.ContentLifecycleStatus;
+import com.movie.userservice.enums.MovieSyncStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -170,6 +172,29 @@ public class Movie {
     @Column(name = "free_episode_limit", columnDefinition = "integer default 2")
     @Builder.Default
     private Integer freeEpisodeLimit = 2;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lifecycle_status", length = 30)
+    private ContentLifecycleStatus lifecycleStatus;
+
+    @Column(name = "availability_start_at")
+    private LocalDateTime availabilityStartAt;
+
+    @Column(name = "availability_end_at")
+    private LocalDateTime availabilityEndAt;
+
+    @Column(name = "last_published_at")
+    private LocalDateTime lastPublishedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sync_status", length = 30)
+    private MovieSyncStatus syncStatus;
+
+    @Column(name = "last_sync_at")
+    private LocalDateTime lastSyncAt;
+
+    @Column(name = "last_sync_error", length = 1000)
+    private String lastSyncError;
 
     @Column(name = "source_modified_at")
     private LocalDateTime sourceModifiedAt;
