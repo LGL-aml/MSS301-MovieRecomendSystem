@@ -7,10 +7,10 @@ import com.movie.userservice.entity.SubscriptionPlan;
 import com.movie.userservice.entity.UserDevice;
 import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.enums.NotificationType;
-import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.UserDeviceRepository;
+import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
 import com.movie.userservice.util.JwtUserContext;
 import lombok.RequiredArgsConstructor;
@@ -25,12 +25,21 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
-
+/**
+ * Manages devices signed in to an account and enforces concurrent-device limits
+ * by subscription tier:
+ * <ul>
+ *   <li>Free (no active plan) → 1 device</li>
+ *   <li>VIP → 3 devices</li>
+ *   <li>Premium → 5 devices</li>
+ * </ul>
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -41,6 +50,7 @@ public class UserDeviceService {
     static final int PREMIUM_MAX_DEVICES = 5;
 
     private final UserDeviceRepository deviceRepository;
+    private final UserProfileRepository userProfileRepository;
     private final UserSubscriptionRepository subscriptionRepository;
     private final NotificationService notificationService;
 
@@ -52,6 +62,9 @@ public class UserDeviceService {
     @Transactional
     public UserDeviceResponse register(DeviceRegisterRequest request, String userAgent, String ipAddress) {
         UUID accountId = JwtUserContext.getCurrentAccountId();
+        // Serialize registrations for the account so two new browsers cannot both
+        // observe the last free quota slot and exceed the plan limit.
+        userProfileRepository.lockByAccountId(accountId);
 
         Optional<UserDevice> existing = deviceRepository.findByAccountIdAndDeviceId(accountId, request.deviceId());
         if (existing.isPresent()) {
@@ -61,7 +74,7 @@ public class UserDeviceService {
                 // but a genuinely fresh sign-in on this device is allowed again.
                 // Distinguish them by comparing the JWT auth_time (Keycloak login
                 // moment) with the revocation moment.
-                if (!isFreshLoginAfter(device.getRevokedAt())) {
+                if (!isNewLoginSession(device)) {
                     throw new AppException(ErrorCode.DEVICE_REVOKED);
                 }
                 ensureCapacity(accountId);
@@ -72,6 +85,7 @@ public class UserDeviceService {
             device.setDeviceName(request.deviceName());
             device.setUserAgent(userAgent);
             device.setIpAddress(ipAddress);
+            device.setAuthSessionId(currentAuthSessionId());
             device.setLastActiveAt(LocalDateTime.now());
             return toResponse(deviceRepository.save(device), request.deviceId());
         }
@@ -84,6 +98,7 @@ public class UserDeviceService {
                 .deviceName(request.deviceName())
                 .userAgent(userAgent)
                 .ipAddress(ipAddress)
+                .authSessionId(currentAuthSessionId())
                 .lastActiveAt(LocalDateTime.now())
                 .build();
         UserDevice saved = deviceRepository.save(device);
@@ -92,7 +107,58 @@ public class UserDeviceService {
         return toResponse(saved, request.deviceId());
     }
 
+    /**
+     * Explicitly move one device slot to the calling browser. IP address is audit
+     * metadata only; identity and quota are always based on accountId + deviceId.
+     * When the account is full, the least-recently-active other device is revoked
+     * atomically before this device is activated.
+     */
+    @Transactional
+    public UserDeviceResponse replaceOldest(DeviceRegisterRequest request, String userAgent, String ipAddress) {
+        UUID accountId = JwtUserContext.getCurrentAccountId();
+        userProfileRepository.lockByAccountId(accountId);
 
+        Optional<UserDevice> currentOpt = deviceRepository
+                .findByAccountIdAndDeviceId(accountId, request.deviceId());
+        if (currentOpt.isPresent() && !currentOpt.get().isRevoked()) {
+            return refreshDevice(currentOpt.get(), request, userAgent, ipAddress);
+        }
+        if (currentOpt.isPresent() && !isNewLoginSession(currentOpt.get())) {
+            throw new AppException(ErrorCode.DEVICE_REVOKED);
+        }
+
+        List<UserDevice> activeDevices = deviceRepository
+                .findAllByAccountIdAndRevokedFalseOrderByLastActiveAtDesc(accountId);
+        int maxDevices = resolveMaxDevices(accountId);
+        int revokeCount = Math.max(0, activeDevices.size() - maxDevices + 1);
+        LocalDateTime now = LocalDateTime.now();
+
+        activeDevices.stream()
+                .filter(device -> !device.getDeviceId().equals(request.deviceId()))
+                .sorted(Comparator.comparing(
+                        UserDevice::getLastActiveAt,
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
+                .limit(revokeCount)
+                .forEach(device -> {
+                    device.setRevoked(true);
+                    device.setRevokedAt(now);
+                    deviceRepository.save(device);
+                    log.info("Account {} replaced device {} with {}",
+                            accountId, device.getDeviceId(), request.deviceId());
+                });
+
+        UserDevice current = currentOpt.orElseGet(() -> UserDevice.builder()
+                .accountId(accountId)
+                .deviceId(request.deviceId())
+                .build());
+        current.setRevoked(false);
+        current.setRevokedAt(null);
+        UserDeviceResponse response = refreshDevice(current, request, userAgent, ipAddress);
+        notifyNewDevice(accountId, request.deviceName());
+        return response;
+    }
+
+    /** Heartbeat + revocation check. Returns false when this device has been revoked. */
     @Transactional
     public boolean touch(String deviceId) {
         UUID accountId = JwtUserContext.getCurrentAccountId();
@@ -102,12 +168,28 @@ public class UserDeviceService {
             return false;
         }
         UserDevice device = deviceOpt.get();
-        if (device.isRevoked()) {
+        if (device.isRevoked() || !isCurrentLoginSession(device)) {
             return false;
         }
         device.setLastActiveAt(LocalDateTime.now());
         deviceRepository.save(device);
         return true;
+    }
+
+    /** Enforce device registration at the protected resource boundary. */
+    @Transactional
+    public void assertActiveDevice(String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            throw new AppException(ErrorCode.DEVICE_REGISTRATION_REQUIRED);
+        }
+        UUID accountId = JwtUserContext.getCurrentAccountId();
+        UserDevice device = deviceRepository.findByAccountIdAndDeviceId(accountId, deviceId)
+                .orElseThrow(() -> new AppException(ErrorCode.DEVICE_REGISTRATION_REQUIRED));
+        if (device.isRevoked() || !isCurrentLoginSession(device)) {
+            throw new AppException(ErrorCode.DEVICE_REVOKED);
+        }
+        device.setLastActiveAt(LocalDateTime.now());
+        deviceRepository.save(device);
     }
 
     @Transactional(readOnly = true)
@@ -117,9 +199,14 @@ public class UserDeviceService {
                 .findAllByAccountIdAndRevokedFalseOrderByLastActiveAtDesc(accountId).stream()
                 .map(device -> toResponse(device, currentDeviceId))
                 .toList();
+        List<UserDeviceResponse> recentSessions = deviceRepository
+                .findAllByAccountIdOrderByLastActiveAtDesc(accountId).stream()
+                .limit(20)
+                .map(device -> toResponse(device, currentDeviceId))
+                .toList();
         int maxDevices = resolveMaxDevices(accountId);
         String planTier = resolvePlanTier(accountId);
-        return new DeviceListResponse(devices, maxDevices, devices.size(), planTier);
+        return new DeviceListResponse(devices, recentSessions, maxDevices, devices.size(), planTier);
     }
 
     /** Revoke a device by its DB id. The revoked device signs out on its next heartbeat. */
@@ -135,12 +222,35 @@ public class UserDeviceService {
         log.info("Account {} revoked device {}", accountId, device.getDeviceId());
     }
 
-    /** Remove the calling device's registration (normal sign-out). */
+    /** Revoke all active sessions except the browser issuing the request. */
+    @Transactional
+    public long revokeOthers(String currentDeviceId) {
+        UUID accountId = JwtUserContext.getCurrentAccountId();
+        userProfileRepository.lockByAccountId(accountId);
+        LocalDateTime now = LocalDateTime.now();
+        List<UserDevice> otherDevices = deviceRepository
+                .findAllByAccountIdAndRevokedFalseOrderByLastActiveAtDesc(accountId).stream()
+                .filter(device -> !device.getDeviceId().equals(currentDeviceId))
+                .toList();
+        otherDevices.forEach(device -> {
+            device.setRevoked(true);
+            device.setRevokedAt(now);
+        });
+        deviceRepository.saveAll(otherDevices);
+        log.info("Account {} revoked {} other devices", accountId, otherDevices.size());
+        return otherDevices.size();
+    }
+
+    /** Sign out the calling device while retaining its security history. */
     @Transactional
     public void unregister(String deviceId) {
         UUID accountId = JwtUserContext.getCurrentAccountId();
         deviceRepository.findByAccountIdAndDeviceId(accountId, deviceId)
-                .ifPresent(deviceRepository::delete);
+                .ifPresent(device -> {
+                    device.setRevoked(true);
+                    device.setRevokedAt(LocalDateTime.now());
+                    deviceRepository.save(device);
+                });
     }
 
     /**
@@ -149,6 +259,34 @@ public class UserDeviceService {
      * so a revoked device's old session stays blocked while a brand-new
      * sign-in on the same device is allowed again.
      */
+    private boolean isNewLoginSession(UserDevice device) {
+        String currentSessionId = currentAuthSessionId();
+        if (currentSessionId != null && device.getAuthSessionId() != null) {
+            return !currentSessionId.equals(device.getAuthSessionId());
+        }
+        return isFreshLoginAfter(device.getRevokedAt());
+    }
+
+    private boolean isCurrentLoginSession(UserDevice device) {
+        String currentSessionId = currentAuthSessionId();
+        return currentSessionId == null
+                || device.getAuthSessionId() == null
+                || currentSessionId.equals(device.getAuthSessionId());
+    }
+
+    private String currentAuthSessionId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof JwtAuthenticationToken jwtAuth)) {
+            return null;
+        }
+        Jwt jwt = jwtAuth.getToken();
+        String sessionId = jwt.getClaimAsString("sid");
+        if (sessionId == null || sessionId.isBlank()) {
+            sessionId = jwt.getClaimAsString("session_state");
+        }
+        return sessionId == null || sessionId.isBlank() ? null : sessionId;
+    }
+
     private boolean isFreshLoginAfter(LocalDateTime revokedAt) {
         if (revokedAt == null) {
             return true;
@@ -186,6 +324,19 @@ public class UserDeviceService {
         }
     }
 
+    private UserDeviceResponse refreshDevice(
+            UserDevice device,
+            DeviceRegisterRequest request,
+            String userAgent,
+            String ipAddress) {
+        device.setDeviceName(request.deviceName());
+        device.setUserAgent(userAgent);
+        device.setIpAddress(ipAddress);
+        device.setAuthSessionId(currentAuthSessionId());
+        device.setLastActiveAt(LocalDateTime.now());
+        return toResponse(deviceRepository.save(device), request.deviceId());
+    }
+
     /**
      * Free → 1, VIP → 3, Premium → 5. Resolved from active plan slug
      * ({@code premium-*}, {@code vip-*}); no active plan means Free.
@@ -206,7 +357,7 @@ public class UserDeviceService {
 
     private Optional<SubscriptionPlan> findActivePlan(UUID accountId) {
         return subscriptionRepository
-                .findFirstByUserIdAndStatusOrderByEndDateDesc(accountId, SubscriptionStatus.ACTIVE)
+                .findEffectiveSubscription(accountId, LocalDateTime.now())
                 .map(UserSubscription::getPlan);
     }
 
@@ -253,7 +404,9 @@ public class UserDeviceService {
                 device.getDeviceName(),
                 device.getUserAgent(),
                 device.getIpAddress(),
-                device.getDeviceId().equals(currentDeviceId),
+                !device.isRevoked() && device.getDeviceId().equals(currentDeviceId),
+                device.isRevoked(),
+                device.getRevokedAt(),
                 device.getLastActiveAt(),
                 device.getCreatedAt());
     }

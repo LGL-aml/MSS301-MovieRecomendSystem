@@ -47,7 +47,7 @@ public class SecurityConfig {
                                 "/api/subscriptions/payment-callback",
                                 "/api/subscriptions/payment-webhook/stripe").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/interactions/movies/*/events").permitAll()
-                        .requestMatchers("/api/ads/**").permitAll()
+                        .requestMatchers("/api/ads/**", "/api/banners/**").permitAll()
                         // WebSocket handshake authenticates itself via a token
                         // query param (browsers cannot set headers on WS).
                         .requestMatchers("/ws/**").permitAll()

@@ -6,6 +6,7 @@ import com.movie.identityservice.dto.request.AdminCreateAccountRequest;
 import com.movie.identityservice.dto.request.UpdateStatusRequest;
 import com.movie.identityservice.dto.response.ApiResponse;
 import com.movie.identityservice.dto.response.RegisterResponse;
+import com.movie.identityservice.domain.port.IdentityProviderPort;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -24,6 +25,7 @@ public class AdminAccountController {
 
     private final CreateAccountByAdminUseCase createAccountByAdminUseCase;
     private final UpdateUserStatusUseCase updateUserStatusUseCase;
+    private final IdentityProviderPort identityProviderPort;
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
@@ -44,5 +46,21 @@ public class AdminAccountController {
     ) {
         updateUserStatusUseCase.execute(id, request.getStatus());
         return ResponseEntity.ok(ApiResponse.success(null, "Account status updated successfully"));
+    }
+
+    @DeleteMapping("/sessions/{sessionId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Revoke one Keycloak user session (ADMIN only)")
+    public ResponseEntity<ApiResponse<Void>> revokeSession(@PathVariable String sessionId) {
+        identityProviderPort.revokeSession(sessionId);
+        return ResponseEntity.ok(ApiResponse.success(null, "Session revoked"));
+    }
+
+    @PostMapping("/{id}/logout")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Revoke all Keycloak sessions for one user (ADMIN only)")
+    public ResponseEntity<ApiResponse<Void>> logoutUser(@PathVariable UUID id) {
+        identityProviderPort.logoutUser(id);
+        return ResponseEntity.ok(ApiResponse.success(null, "User sessions revoked"));
     }
 }

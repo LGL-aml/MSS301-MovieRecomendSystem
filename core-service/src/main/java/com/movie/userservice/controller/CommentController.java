@@ -47,7 +47,7 @@ public class CommentController {
     public ResponseEntity<ApiResponse<Void>> delete(
             @PathVariable String movieSlug,
             @PathVariable UUID commentId) {
-        commentService.delete(commentId);
+        commentService.delete(movieSlug, commentId);
         return ResponseEntity.ok(ApiResponse.success(null, "Comment deleted"));
     }
 
@@ -56,7 +56,7 @@ public class CommentController {
             @PathVariable String movieSlug,
             @PathVariable UUID commentId,
             @org.springframework.web.bind.annotation.RequestParam boolean isUpvote) {
-        commentService.vote(commentId, isUpvote);
+        commentService.vote(movieSlug, commentId, isUpvote);
         return ResponseEntity.ok(ApiResponse.success(null, "Vote recorded"));
     }
 
@@ -74,7 +74,7 @@ public class CommentController {
             @PathVariable String movieSlug,
             @PathVariable UUID commentId,
             @RequestBody(required = false) CommentReportRequest request) {
-        commentService.report(commentId, request == null ? null : request.reason());
+        commentService.report(movieSlug, commentId, request == null ? null : request.reason());
         return ResponseEntity.ok(ApiResponse.success(null, "Report submitted"));
     }
 }

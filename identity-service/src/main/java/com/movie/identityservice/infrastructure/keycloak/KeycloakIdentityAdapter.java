@@ -109,6 +109,29 @@ public class KeycloakIdentityAdapter implements IdentityProviderPort {
     }
 
     @Override
+    public void revokeSession(String sessionId) {
+        if (sessionId == null || !sessionId.matches("[A-Za-z0-9._-]{1,200}")) {
+            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
+        }
+        restClient.delete()
+                .uri(serverUrl + "/admin/realms/" + realm + "/sessions/" + sessionId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + getAdminAccessToken())
+                .retrieve()
+                .toBodilessEntity();
+        log.info("Revoked Keycloak session {}", sessionId);
+    }
+
+    @Override
+    public void logoutUser(UUID userId) {
+        restClient.post()
+                .uri(serverUrl + "/admin/realms/" + realm + "/users/" + userId + "/logout")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + getAdminAccessToken())
+                .retrieve()
+                .toBodilessEntity();
+        log.info("Revoked every Keycloak session for user {}", userId);
+    }
+
+    @Override
     public void sendPasswordResetEmail(String email) {
         UUID userId;
         try {

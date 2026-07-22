@@ -11,6 +11,7 @@ import com.movie.userservice.enums.PaymentStatus;
 import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.repository.PaymentTransactionRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
+import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
 import com.movie.userservice.service.impl.SubscriptionServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +40,8 @@ class SubscriptionPaymentSecurityTest {
     @Mock
     private SubscriptionPlanRepository planRepository;
     @Mock
+    private UserProfileRepository userProfileRepository;
+    @Mock
     private UserSubscriptionRepository subscriptionRepository;
     @Mock
     private PaymentTransactionRepository paymentTransactionRepository;
@@ -59,6 +62,7 @@ class SubscriptionPaymentSecurityTest {
     void setUp() {
         service = new SubscriptionServiceImpl(
                 planRepository,
+                userProfileRepository,
                 subscriptionRepository,
                 paymentTransactionRepository,
                 List.of(stripePaymentService, mockPaymentService),
@@ -67,6 +71,7 @@ class SubscriptionPaymentSecurityTest {
                 auditService);
         ReflectionTestUtils.setField(service, "configuredPaymentProvider", "STRIPE");
         ReflectionTestUtils.setField(service, "mockPaymentEnabled", false);
+        ReflectionTestUtils.setField(service, "pendingPaymentTtlMinutes", 30L);
 
         userId = UUID.randomUUID();
         planId = UUID.randomUUID();
@@ -74,11 +79,12 @@ class SubscriptionPaymentSecurityTest {
 
     @Test
     void subscribeUsesServerConfiguredProvider() {
-        when(subscriptionRepository.existsByUserIdAndStatus(any(), any())).thenReturn(false);
+        when(subscriptionRepository.lockAllByUserId(userId)).thenReturn(List.of());
+        when(subscriptionRepository.existsEffectiveSubscription(any(), any())).thenReturn(false);
         when(planRepository.findById(planId)).thenReturn(Optional.of(SubscriptionPlan.builder()
                 .id(planId)
                 .name("Gói 1 Tháng")
-                .slug("1-month")
+                .slug("premium-1-month")
                 .durationMonths(1)
                 .price(BigDecimal.valueOf(79000))
                 .currency("VND")
@@ -105,11 +111,12 @@ class SubscriptionPaymentSecurityTest {
     @Test
     void mockProviderFailsClosedWhenDisabled() {
         ReflectionTestUtils.setField(service, "configuredPaymentProvider", "MOCK");
-        when(subscriptionRepository.existsByUserIdAndStatus(any(), any())).thenReturn(false);
+        when(subscriptionRepository.lockAllByUserId(userId)).thenReturn(List.of());
+        when(subscriptionRepository.existsEffectiveSubscription(any(), any())).thenReturn(false);
         when(planRepository.findById(planId)).thenReturn(Optional.of(SubscriptionPlan.builder()
                 .id(planId)
                 .name("Gói 1 Tháng")
-                .slug("1-month")
+                .slug("premium-1-month")
                 .durationMonths(1)
                 .price(BigDecimal.valueOf(79000))
                 .currency("VND")

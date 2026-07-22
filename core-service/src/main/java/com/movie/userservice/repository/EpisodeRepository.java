@@ -11,6 +11,8 @@ import java.util.UUID;
 @Repository
 public interface EpisodeRepository extends JpaRepository<Episode, UUID> {
     List<Episode> findByMovieIdOrderBySortOrderAsc(UUID movieId);
+
+    List<Episode> findByMovieIdAndIsActiveTrueOrderBySortOrderAsc(UUID movieId);
     
     Optional<Episode> findByMovieIdAndSourceServerNameAndEpisodeSlug(UUID movieId, String sourceServerName, String episodeSlug);
 

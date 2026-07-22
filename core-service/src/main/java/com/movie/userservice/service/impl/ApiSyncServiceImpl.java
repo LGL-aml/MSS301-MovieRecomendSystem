@@ -276,17 +276,30 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         
         // Map Episodes — only replace when the provider returns at least one episode.
         // An empty/non-null episodes array must not wipe playable rows already in DB.
-        boolean episodesUpdated = false;
+        boolean newLogicalEpisodes = false;
         if (detailResp.getEpisodes() != null && hasEpisodePayload(detailResp.getEpisodes())) {
-            episodesUpdated = true;
-            episodeRepository.deleteByMovieId(movie.getId());
+            List<Episode> existingEpisodes = episodeRepository.findByMovieIdOrderBySortOrderAsc(movie.getId());
+            Map<String, Episode> existingBySourceKey = new HashMap<>();
+            Set<String> existingLogicalKeys = new HashSet<>();
+            for (Episode existing : existingEpisodes) {
+                existingBySourceKey.put(episodeSourceKey(
+                        existing.getSourceServerName(), existing.getEpisodeSlug(), existing.getSourceEpisodeName()), existing);
+                existingLogicalKeys.add(episodeLogicalKey(existing.getEpisodeSlug(), existing.getSourceEpisodeName()));
+                existing.setActive(false);
+            }
+
+            Set<String> receivedSourceKeys = new HashSet<>();
             int order = 1;
             for (KkPhimEpisodeServerDto server : detailResp.getEpisodes()) {
                 if (server.getServerData() == null) {
                     continue;
                 }
                 for (KkPhimEpisodeDto epDto : server.getServerData()) {
-                    Episode episode = new Episode();
+                    String sourceKey = episodeSourceKey(server.getServerName(), epDto.getSlug(), epDto.getName());
+                    if (!receivedSourceKeys.add(sourceKey)) {
+                        continue;
+                    }
+                    Episode episode = existingBySourceKey.getOrDefault(sourceKey, new Episode());
                     episode.setMovieId(movie.getId());
                     episode.setSourceServerName(server.getServerName());
                     episode.setSourceEpisodeName(epDto.getName());
@@ -297,8 +310,15 @@ public class ApiSyncServiceImpl implements ApiSyncService {
                     episode.setSortOrder(order++);
                     episode.setActive(true);
                     episodeRepository.save(episode);
+                    if (!existingLogicalKeys.contains(episodeLogicalKey(epDto.getSlug(), epDto.getName()))) {
+                        newLogicalEpisodes = true;
+                    }
                 }
             }
+            existingEpisodes.stream()
+                    .filter(episode -> !receivedSourceKeys.contains(episodeSourceKey(
+                            episode.getSourceServerName(), episode.getEpisodeSlug(), episode.getSourceEpisodeName())))
+                    .forEach(episodeRepository::save);
         }
 
         // Upsert Mapping
@@ -315,10 +335,23 @@ public class ApiSyncServiceImpl implements ApiSyncService {
             run.setItemsCreated(run.getItemsCreated() + 1);
         } else {
             run.setItemsUpdated(run.getItemsUpdated() + 1);
-            if (episodesUpdated) {
+            if (newLogicalEpisodes) {
                 notifyWatchlistFollowers(movie);
             }
         }
+    }
+
+    private String episodeSourceKey(String serverName, String slug, String episodeName) {
+        return normalizeEpisodeKey(serverName) + "|" + episodeLogicalKey(slug, episodeName);
+    }
+
+    private String episodeLogicalKey(String slug, String episodeName) {
+        String value = slug == null || slug.isBlank() ? episodeName : slug;
+        return normalizeEpisodeKey(value);
+    }
+
+    private String normalizeEpisodeKey(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 
     /** Notify users who have this movie in their watchlist that new episodes arrived. Fail-soft. */

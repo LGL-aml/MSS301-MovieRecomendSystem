@@ -55,6 +55,10 @@ public class UserDevice {
     @Column(name = "ip_address", length = 64)
     private String ipAddress;
 
+    /** Keycloak login session identifier (sid/session_state), not the access token. */
+    @Column(name = "auth_session_id", length = 100)
+    private String authSessionId;
+
     @Column(name = "revoked", nullable = false, columnDefinition = "boolean default false")
     @Builder.Default
     private boolean revoked = false;
