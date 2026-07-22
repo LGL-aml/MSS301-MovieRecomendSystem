@@ -16,6 +16,21 @@ public interface ApiSyncRunRepository extends JpaRepository<ApiSyncRun, UUID> {
     
     List<ApiSyncRun> findBySourceIdAndStatus(UUID sourceId, SyncStatus status);
 
+    List<ApiSyncRun> findBySourceIdAndCreatedAtAfterOrderByCreatedAtDesc(
+            UUID sourceId, java.time.LocalDateTime createdAt);
+
+    java.util.Optional<ApiSyncRun> findFirstBySourceIdOrderByCreatedAtDesc(UUID sourceId);
+
+    List<ApiSyncRun> findTop10BySourceIdOrderByCreatedAtDesc(UUID sourceId);
+
+    boolean existsBySourceIdAndTriggerTypeAndCreatedAtAfter(
+            UUID sourceId,
+            com.movie.userservice.enums.TriggerType triggerType,
+            java.time.LocalDateTime createdAt);
+
+    List<ApiSyncRun> findByStatusInAndUpdatedAtBefore(
+            java.util.Collection<SyncStatus> statuses, java.time.LocalDateTime updatedAt);
+
     long countByCreatedAtAfter(java.time.LocalDateTime date);
     
     long countByCreatedAtAfterAndStatus(java.time.LocalDateTime date, SyncStatus status);

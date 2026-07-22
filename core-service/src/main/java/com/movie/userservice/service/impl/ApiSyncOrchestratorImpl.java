@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.util.List;
 import java.util.UUID;
+import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -32,26 +33,43 @@ public class ApiSyncOrchestratorImpl implements ApiSyncOrchestrator {
     @Override
     @Transactional
     public ApiSyncRun triggerSync(UUID sourceId, SyncRequestDto request, TriggerType triggerType, String triggeredBy) {
-        ApiSource source = apiSourceService.getEntityById(sourceId);
+        // Serialize creation per source at the database row level. This prevents two app replicas
+        // (or a manual request racing the scheduler) from both creating an active run.
+        ApiSource source = apiSourceService.getEntityByIdForUpdate(sourceId);
 
         if (!source.isEnabled()) {
-            throw new RuntimeException("API Source is disabled"); // TODO: Use specific exception
+            throw new IllegalArgumentException("Nguồn API đang bị vô hiệu hóa");
         }
 
         // Check if there is already a running sync for this source
-        List<ApiSyncRun> runningSyncs = apiSyncRunRepository.findBySourceIdAndStatus(sourceId, SyncStatus.RUNNING);
+        List<ApiSyncRun> runningSyncs = new java.util.ArrayList<>(
+                apiSyncRunRepository.findBySourceIdAndStatus(sourceId, SyncStatus.RUNNING));
+        runningSyncs.addAll(apiSyncRunRepository.findBySourceIdAndStatus(sourceId, SyncStatus.QUEUED));
         if (!runningSyncs.isEmpty()) {
-            throw new RuntimeException("A sync is already running for this source");
+            throw new IllegalArgumentException("Nguồn đã có một lượt đồng bộ đang chờ hoặc đang chạy");
+        }
+
+        SyncMode mode = request.getMode() != null ? request.getMode() : SyncMode.INCREMENTAL;
+        Integer pageFrom = request.getPageFrom();
+        Integer pageTo = request.getPageTo();
+        if (mode == SyncMode.INCREMENTAL) {
+            pageFrom = pageFrom == null ? 1 : pageFrom;
+            int pageLimit = Math.max(1, source.getIncrementalPageLimit() == null
+                    ? 5 : source.getIncrementalPageLimit());
+            pageTo = pageTo == null ? pageFrom + pageLimit - 1 : pageTo;
+        } else if (mode == SyncMode.FULL) {
+            pageFrom = 1;
+            pageTo = null;
         }
 
         // Create queued run
         ApiSyncRun run = ApiSyncRun.builder()
                 .sourceId(sourceId)
                 .triggerType(triggerType)
-                .syncMode(request.getMode() != null ? request.getMode() : SyncMode.INCREMENTAL)
+                .syncMode(mode)
                 .status(SyncStatus.QUEUED)
-                .pageFrom(request.getPageFrom())
-                .pageTo(request.getPageTo())
+                .pageFrom(pageFrom)
+                .pageTo(pageTo)
                 .triggeredBy(triggeredBy)
                 .build();
 
@@ -67,11 +85,11 @@ public class ApiSyncOrchestratorImpl implements ApiSyncOrchestrator {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    apiSyncService.executeSyncAsync(runId, fetchDetails);
+                    dispatch(runId, fetchDetails);
                 }
             });
         } else {
-            apiSyncService.executeSyncAsync(runId, fetchDetails);
+            dispatch(runId, fetchDetails);
         }
 
         return run;
@@ -80,5 +98,19 @@ public class ApiSyncOrchestratorImpl implements ApiSyncOrchestrator {
     @Override
     public void executeSync(UUID syncRunId) {
         // This acts as a wrapper or fallback if needed, but apiSyncService handles the actual async execution to avoid proxy issues
+    }
+
+    private void dispatch(UUID runId, boolean fetchDetails) {
+        try {
+            apiSyncService.executeSyncAsync(runId, fetchDetails);
+        } catch (RuntimeException dispatchFailure) {
+            log.error("Could not dispatch API sync run {} to the bounded executor", runId, dispatchFailure);
+            apiSyncRunRepository.findById(runId).ifPresent(run -> {
+                run.setStatus(SyncStatus.FAILED);
+                run.setFinishedAt(LocalDateTime.now());
+                run.setErrorSummary("Worker queue is full or unavailable");
+                apiSyncRunRepository.save(run);
+            });
+        }
     }
 }

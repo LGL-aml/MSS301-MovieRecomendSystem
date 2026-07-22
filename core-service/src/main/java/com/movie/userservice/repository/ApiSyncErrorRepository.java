@@ -14,4 +14,8 @@ public interface ApiSyncErrorRepository extends JpaRepository<ApiSyncError, UUID
     Page<ApiSyncError> findBySyncRunId(UUID syncRunId, Pageable pageable);
     
     List<ApiSyncError> findBySyncRunIdAndResolvedFalse(UUID syncRunId);
+
+    Page<ApiSyncError> findBySourceIdOrderByCreatedAtDesc(UUID sourceId, Pageable pageable);
+
+    long countBySourceIdAndResolvedFalse(UUID sourceId);
 }

@@ -2,8 +2,18 @@ package com.movie.userservice.controller;
 
 import com.movie.userservice.dto.request.BulkActionRequest;
 import com.movie.userservice.dto.request.MovieStatusUpdateRequest;
+import com.movie.userservice.dto.request.AdminEpisodeUpdateRequest;
+import com.movie.userservice.dto.request.MovieAvailabilityUpdateRequest;
+import com.movie.userservice.dto.request.MovieLifecycleRequest;
+import com.movie.userservice.dto.response.AdminEpisodeResponse;
 import com.movie.userservice.dto.response.AdminMovieResponse;
 import com.movie.userservice.dto.response.ApiResponse;
+import com.movie.userservice.dto.response.AuditLogResponse;
+import com.movie.userservice.dto.response.MovieReadinessResponse;
+import com.movie.userservice.entity.AuditLog;
+import com.movie.userservice.enums.ContentLifecycleStatus;
+import com.movie.userservice.enums.MovieSyncStatus;
+import com.movie.userservice.repository.AuditLogRepository;
 import com.movie.userservice.service.MovieAdminService;
 import com.movie.userservice.service.MovieCatalogService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,6 +27,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/movies")
@@ -27,6 +38,7 @@ public class MovieCatalogAdminController {
 
     private final MovieAdminService movieAdminService;
     private final MovieCatalogService movieCatalogService;
+    private final AuditLogRepository auditLogRepository;
 
     @GetMapping("/home-programming")
     @Operation(summary = "Preview the effective editorial + behavioral home hero")
@@ -47,10 +59,13 @@ public class MovieCatalogAdminController {
             @RequestParam(required = false) Boolean featured,
             @RequestParam(required = false) Boolean hot,
             @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) ContentLifecycleStatus lifecycleStatus,
+            @RequestParam(required = false) MovieSyncStatus syncStatus,
+            @RequestParam(required = false, defaultValue = "false") Boolean includeArchived,
             Pageable pageable
     ) {
         return ResponseEntity.ok(ApiResponse.success(
-                movieAdminService.getMoviesByFilter(keyword, visible, featured, hot, year, pageable),
+                movieAdminService.getMoviesByFilter(keyword, visible, featured, hot, year, lifecycleStatus, syncStatus, includeArchived, pageable),
                 "Success"
         ));
     }
@@ -101,13 +116,6 @@ public class MovieCatalogAdminController {
         return ResponseEntity.ok(ApiResponse.success(null, "Bulk action executed successfully"));
     }
 
-    @PostMapping("/{movieId}/sync")
-    @Operation(summary = "Sync specific movie from KKPhim")
-    public ResponseEntity<ApiResponse<Void>> syncMovie(@PathVariable UUID movieId) {
-        movieAdminService.syncSingleMovie(movieId);
-        return ResponseEntity.ok(ApiResponse.success(null, "Sync started successfully"));
-    }
-
     @PatchMapping("/{movieId}/overrides")
     @Operation(summary = "Update movie admin overrides")
     public ResponseEntity<ApiResponse<AdminMovieResponse>> updateOverrides(
@@ -119,7 +127,86 @@ public class MovieCatalogAdminController {
 
     @GetMapping("/{movieId}/episodes")
     @Operation(summary = "Get episodes for a movie")
-    public ResponseEntity<ApiResponse<java.util.List<Object>>> getEpisodes(@PathVariable UUID movieId) {
-        return ResponseEntity.ok(ApiResponse.success(java.util.List.of(), "Success"));
+    public ResponseEntity<ApiResponse<List<AdminEpisodeResponse>>> getEpisodes(@PathVariable UUID movieId) {
+        return ResponseEntity.ok(ApiResponse.success(movieAdminService.getEpisodes(movieId), "Success"));
+    }
+
+    @PatchMapping("/{movieId}/episodes/{episodeId}")
+    @Operation(summary = "Update episode operational state")
+    public ResponseEntity<ApiResponse<AdminEpisodeResponse>> updateEpisode(
+            @PathVariable UUID movieId,
+            @PathVariable UUID episodeId,
+            @Valid @RequestBody AdminEpisodeUpdateRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                movieAdminService.updateEpisode(movieId, episodeId, request), "Episode updated"));
+    }
+
+    @GetMapping("/{movieId}/readiness")
+    @Operation(summary = "Validate whether a movie is ready to publish")
+    public ResponseEntity<ApiResponse<MovieReadinessResponse>> getReadiness(@PathVariable UUID movieId) {
+        return ResponseEntity.ok(ApiResponse.success(movieAdminService.getReadiness(movieId), "Success"));
+    }
+
+    @PutMapping("/{movieId}/availability")
+    @Operation(summary = "Update entitlement and availability window")
+    public ResponseEntity<ApiResponse<AdminMovieResponse>> updateAvailability(
+            @PathVariable UUID movieId,
+            @Valid @RequestBody MovieAvailabilityUpdateRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                movieAdminService.updateAvailability(movieId, request), "Availability updated"));
+    }
+
+    @PostMapping("/{movieId}/publish")
+    public ResponseEntity<ApiResponse<AdminMovieResponse>> publish(
+            @PathVariable UUID movieId,
+            @RequestBody(required = false) MovieLifecycleRequest request
+    ) {
+        return lifecycle(movieId, ContentLifecycleStatus.PUBLISHED, request, "Movie published");
+    }
+
+    @PostMapping("/{movieId}/schedule")
+    public ResponseEntity<ApiResponse<AdminMovieResponse>> schedule(
+            @PathVariable UUID movieId,
+            @RequestBody MovieLifecycleRequest request
+    ) {
+        return lifecycle(movieId, ContentLifecycleStatus.SCHEDULED, request, "Movie scheduled");
+    }
+
+    @PostMapping("/{movieId}/unpublish")
+    public ResponseEntity<ApiResponse<AdminMovieResponse>> unpublish(
+            @PathVariable UUID movieId,
+            @RequestBody MovieLifecycleRequest request
+    ) {
+        return lifecycle(movieId, ContentLifecycleStatus.UNPUBLISHED, request, "Movie unpublished");
+    }
+
+    @PostMapping("/{movieId}/archive")
+    public ResponseEntity<ApiResponse<AdminMovieResponse>> archive(
+            @PathVariable UUID movieId,
+            @RequestBody MovieLifecycleRequest request
+    ) {
+        return lifecycle(movieId, ContentLifecycleStatus.ARCHIVED, request, "Movie archived");
+    }
+
+    @GetMapping("/{movieId}/audit")
+    public ResponseEntity<ApiResponse<Page<AuditLogResponse>>> getAudit(@PathVariable UUID movieId, Pageable pageable) {
+        Page<AuditLogResponse> result = auditLogRepository
+                .findByEntityTypeAndEntityIdOrderByCreatedAtDesc("MOVIE", movieId.toString(), pageable)
+                .map(this::toAuditResponse);
+        return ResponseEntity.ok(ApiResponse.success(result, "Success"));
+    }
+
+    private ResponseEntity<ApiResponse<AdminMovieResponse>> lifecycle(
+            UUID movieId, ContentLifecycleStatus target, MovieLifecycleRequest request, String message
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                movieAdminService.transitionLifecycle(movieId, target, request), message));
+    }
+
+    private AuditLogResponse toAuditResponse(AuditLog auditLog) {
+        return new AuditLogResponse(auditLog.getId(), auditLog.getActorAccountId(), auditLog.getAction(),
+                auditLog.getEntityType(), auditLog.getEntityId(), auditLog.getDetail(), auditLog.getCreatedAt());
     }
 }

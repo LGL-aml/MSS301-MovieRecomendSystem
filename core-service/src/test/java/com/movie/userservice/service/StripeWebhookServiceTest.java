@@ -1,5 +1,6 @@
 package com.movie.userservice.service;
 
+import com.movie.userservice.service.impl.StripeWebhookServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -17,7 +18,7 @@ class StripeWebhookServiceTest {
 
     @Test
     void invalidSignatureFailsClosedBeforeFulfillment() {
-        StripeWebhookService service = new StripeWebhookService(subscriptionService);
+        StripeWebhookService service = new StripeWebhookServiceImpl(subscriptionService);
         ReflectionTestUtils.setField(service, "secretKey", "sk_test_placeholder");
         ReflectionTestUtils.setField(service, "webhookSecret", "whsec_test_placeholder");
 

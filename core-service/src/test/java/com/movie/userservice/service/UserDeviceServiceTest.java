@@ -7,6 +7,7 @@ import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.UserDeviceRepository;
 import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
+import com.movie.userservice.service.impl.UserDeviceServiceImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,7 +50,7 @@ class UserDeviceServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new UserDeviceService(
+        service = new UserDeviceServiceImpl(
                 deviceRepository,
                 userProfileRepository,
                 subscriptionRepository,

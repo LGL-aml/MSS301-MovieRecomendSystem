@@ -5,6 +5,7 @@ import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.WatchProgress;
 import com.movie.userservice.repository.MovieRepository;
 import com.movie.userservice.repository.WatchProgressRepository;
+import com.movie.userservice.service.impl.WatchProgressServiceImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ class WatchProgressServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new WatchProgressService(progressRepository, movieRepository, episodeRepository, eventPublisher);
+        service = new WatchProgressServiceImpl(progressRepository, movieRepository, episodeRepository, eventPublisher);
         accountId = UUID.randomUUID();
         Jwt jwt = Jwt.withTokenValue("token")
                 .header("alg", "none")

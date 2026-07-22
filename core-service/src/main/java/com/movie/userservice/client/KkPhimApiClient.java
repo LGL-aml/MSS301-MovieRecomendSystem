@@ -19,6 +19,10 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 @Component
@@ -26,10 +30,8 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class KkPhimApiClient {
 
-    private static final int MAX_ATTEMPTS = 3;
-    private static final long INITIAL_BACKOFF_MS = 500L;
-
     private final RestTemplateBuilder restTemplateBuilder;
+    private final ConcurrentHashMap<UUID, AtomicLong> nextRequestNanos = new ConcurrentHashMap<>();
 
     private RestTemplate getRestTemplate(ApiSource source) {
         return restTemplateBuilder
@@ -54,7 +56,7 @@ public class KkPhimApiClient {
                 .toUriString();
                 
         log.debug("Calling latest movies API: {}", url);
-        ResponseEntity<KkPhimLatestResponse> response = executeWithRetry(
+        ResponseEntity<KkPhimLatestResponse> response = executeWithRetry(source,
                 "latest movies page " + page,
                 () -> restTemplate.getForEntity(url, KkPhimLatestResponse.class));
         return response.getBody();
@@ -68,7 +70,7 @@ public class KkPhimApiClient {
                 .toUriString();
                 
         log.debug("Calling movie detail API: {}", url);
-        ResponseEntity<KkPhimDetailResponse> response = executeWithRetry(
+        ResponseEntity<KkPhimDetailResponse> response = executeWithRetry(source,
                 "movie detail " + slug,
                 () -> restTemplate.getForEntity(url, KkPhimDetailResponse.class));
         return response.getBody();
@@ -79,7 +81,7 @@ public class KkPhimApiClient {
         String url = UriComponentsBuilder.fromHttpUrl(source.getBaseUrl())
                 .path("/the-loai")
                 .toUriString();
-        ResponseEntity<KkPhimCategoryResponse> response = executeWithRetry(
+        ResponseEntity<KkPhimCategoryResponse> response = executeWithRetry(source,
                 "movie categories",
                 () -> restTemplate.getForEntity(url, KkPhimCategoryResponse.class));
         return response.getBody();
@@ -90,28 +92,32 @@ public class KkPhimApiClient {
         String url = UriComponentsBuilder.fromHttpUrl(source.getBaseUrl())
                 .path("/quoc-gia")
                 .toUriString();
-        ResponseEntity<KkPhimCategoryResponse> response = executeWithRetry(
+        ResponseEntity<KkPhimCategoryResponse> response = executeWithRetry(source,
                 "movie countries",
                 () -> restTemplate.getForEntity(url, KkPhimCategoryResponse.class));
         return response.getBody();
     }
 
-    private <T> T executeWithRetry(String operation, Supplier<T> request) {
+    private <T> T executeWithRetry(ApiSource source, String operation, Supplier<T> request) {
         RestClientException lastFailure = null;
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        int maxAttempts = Math.max(1, (source.getMaxRetries() == null ? 3 : source.getMaxRetries()) + 1);
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
+                acquireRateLimit(source);
                 return request.get();
             } catch (RestClientException failure) {
                 lastFailure = failure;
-                if (!isTransient(failure) || attempt == MAX_ATTEMPTS) {
+                if (!isTransient(failure) || attempt == maxAttempts) {
                     throw failure;
                 }
 
-                long exponentialBackoff = INITIAL_BACKOFF_MS << (attempt - 1);
-                long jitter = ThreadLocalRandom.current().nextLong(250L);
-                long delayMs = exponentialBackoff + jitter;
+                long configuredDelay = Math.max(100L,
+                        source.getRetryDelayMs() == null ? 2_000L : source.getRetryDelayMs());
+                long exponentialBackoff = Math.min(60_000L, configuredDelay * (1L << Math.min(attempt - 1, 10)));
+                long delayMs = retryAfterMillis(failure, exponentialBackoff)
+                        + ThreadLocalRandom.current().nextLong(Math.max(1L, configuredDelay / 4));
                 log.warn("Transient KKPhim failure for {} (attempt {}/{}); retrying in {} ms: {}",
-                        operation, attempt, MAX_ATTEMPTS, delayMs, failure.getMessage());
+                        operation, attempt, maxAttempts, delayMs, failure.getMessage());
                 try {
                     Thread.sleep(delayMs);
                 } catch (InterruptedException interrupted) {
@@ -121,6 +127,46 @@ public class KkPhimApiClient {
             }
         }
         throw lastFailure;
+    }
+
+    private void acquireRateLimit(ApiSource source) {
+        int permitsPerSecond = Math.max(1,
+                source.getRateLimitPerSecond() == null ? 5 : source.getRateLimitPerSecond());
+        long intervalNanos = TimeUnit.SECONDS.toNanos(1) / permitsPerSecond;
+        AtomicLong next = nextRequestNanos.computeIfAbsent(source.getId(), ignored -> new AtomicLong());
+        while (true) {
+            long now = System.nanoTime();
+            long current = next.get();
+            long slot = Math.max(now, current);
+            if (next.compareAndSet(current, slot + intervalNanos)) {
+                long waitNanos = slot - now;
+                if (waitNanos > 0) {
+                    try {
+                        TimeUnit.NANOSECONDS.sleep(waitNanos);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new RestClientException("Interrupted while waiting for provider rate limit", interrupted);
+                    }
+                }
+                return;
+            }
+        }
+    }
+
+    private long retryAfterMillis(RestClientException failure, long fallback) {
+        if (failure instanceof HttpClientErrorException clientFailure
+                && clientFailure.getStatusCode().value() == 429
+                && clientFailure.getResponseHeaders() != null) {
+            String retryAfter = clientFailure.getResponseHeaders().getFirst("Retry-After");
+            if (retryAfter != null) {
+                try {
+                    return Math.min(300_000L, Long.parseLong(retryAfter.trim()) * 1000L);
+                } catch (NumberFormatException ignored) {
+                    // HTTP-date Retry-After is provider-specific; use exponential fallback.
+                }
+            }
+        }
+        return fallback;
     }
 
     private boolean isTransient(RestClientException failure) {

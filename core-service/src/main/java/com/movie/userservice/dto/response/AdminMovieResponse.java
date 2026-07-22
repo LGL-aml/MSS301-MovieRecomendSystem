@@ -2,6 +2,9 @@ package com.movie.userservice.dto.response;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import com.movie.userservice.enums.ContentLifecycleStatus;
+import com.movie.userservice.enums.MovieSyncStatus;
+import com.movie.userservice.enums.PremiumType;
 
 public record AdminMovieResponse(
         String id,
@@ -40,6 +43,19 @@ public record AdminMovieResponse(
         List<CatalogMovieTaxonomyResponse> categories,
         List<CatalogMovieTaxonomyResponse> countries,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        PremiumType premiumType,
+        Integer freeEpisodeLimit,
+        ContentLifecycleStatus lifecycleStatus,
+        LocalDateTime availabilityStartAt,
+        LocalDateTime availabilityEndAt,
+        LocalDateTime lastPublishedAt,
+        MovieSyncStatus syncStatus,
+        LocalDateTime lastSyncAt,
+        String lastSyncError,
+        long activeEpisodeCount,
+        long playableEpisodeCount,
+        boolean readyToPublish,
+        List<String> readinessIssues
 ) {
 }
