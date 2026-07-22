@@ -30,15 +30,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Manages devices signed in to an account and enforces concurrent-device limits
- * by subscription tier:
- * <ul>
- *   <li>Free (no active plan) → 1 device</li>
- *   <li>VIP → 3 devices</li>
- *   <li>Premium → 5 devices</li>
- * </ul>
- */
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -100,7 +92,7 @@ public class UserDeviceService {
         return toResponse(saved, request.deviceId());
     }
 
-    /** Heartbeat + revocation check. Returns false when this device has been revoked. */
+
     @Transactional
     public boolean touch(String deviceId) {
         UUID accountId = JwtUserContext.getCurrentAccountId();
