@@ -15,5 +15,7 @@ public interface UserDeviceRepository extends JpaRepository<UserDevice, UUID> {
 
     List<UserDevice> findAllByAccountIdAndRevokedFalseOrderByLastActiveAtDesc(UUID accountId);
 
+    List<UserDevice> findAllByAccountIdOrderByLastActiveAtDesc(UUID accountId);
+
     long countByAccountIdAndRevokedFalse(UUID accountId);
 }

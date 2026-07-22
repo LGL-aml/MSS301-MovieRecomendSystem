@@ -12,6 +12,8 @@ public record UserDeviceResponse(
         @JsonProperty("user_agent") String userAgent,
         @JsonProperty("ip_address") String ipAddress,
         @JsonProperty("is_current") boolean current,
+        boolean revoked,
+        @JsonProperty("revoked_at") LocalDateTime revokedAt,
         @JsonProperty("last_active_at") LocalDateTime lastActiveAt,
         @JsonProperty("created_at") LocalDateTime createdAt
 ) {

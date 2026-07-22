@@ -389,6 +389,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-password}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
+      - IDENTITY_SERVICE_URL=http://identity-service:8082
       - KEYCLOAK_ISSUER_URI=${KEYCLOAK_ISSUER_URI:-http://localhost:8082/realms/lauphim-realm}
       - KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/lauphim-realm/protocol/openid-connect/certs
       - STREAM_BASE_URL=${STREAM_BASE_URL:-http://localhost:8080/api/stream}
