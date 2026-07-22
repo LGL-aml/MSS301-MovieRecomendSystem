@@ -16,6 +16,10 @@
   "roles": {
     "realm": [
       {
+        "name": "SUPER_ADMIN",
+        "description": "Super Administrator Role — toàn quyền, quản lý được cả admin"
+      },
+      {
         "name": "ADMIN",
         "description": "Administrator Role"
       },
@@ -26,6 +30,26 @@
     ]
   },
   "users": [
+    {
+      "username": "superadmin",
+      "email": "superadmin@lauphim.com",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "LauPhim",
+      "lastName": "Super Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "superadmin123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "SUPER_ADMIN",
+        "ADMIN",
+        "USER"
+      ]
+    },
     {
       "username": "admin",
       "email": "admin@lauphim.com",
@@ -78,11 +102,14 @@
         "http://localhost:3000/api/auth/callback/keycloak",
         "http://localhost:3000/*",
         "http://localhost:3001/api/auth/callback/keycloak",
-        "http://localhost:3001/*"
+        "http://localhost:3001/*",
+        "https://*.asse.devtunnels.ms/api/auth/callback/keycloak",
+        "https://*.asse.devtunnels.ms/*"
       ],
       "webOrigins": [
         "http://localhost:3000",
-        "http://localhost:3001"
+        "http://localhost:3001",
+        "https://*.asse.devtunnels.ms"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256"

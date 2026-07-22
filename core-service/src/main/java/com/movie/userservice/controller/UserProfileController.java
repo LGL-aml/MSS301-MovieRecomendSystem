@@ -52,6 +52,11 @@ public class UserProfileController {
                 throw e;
             }
         }
+        // Đồng bộ vai trò theo realm role hiện tại của Keycloak (ví dụ khi được cấp ADMIN/SUPER_ADMIN).
+        com.movie.userservice.enums.UserRole roleFromJwt =
+                JwtUserContext.highestRole(JwtUserContext.getCurrentRoles());
+        userProfileService.refreshRoleIfChanged(accountId, roleFromJwt);
+        response.setRole(roleFromJwt);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
 

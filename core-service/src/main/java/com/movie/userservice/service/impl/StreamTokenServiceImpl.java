@@ -6,6 +6,7 @@ import com.movie.userservice.entity.Episode;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.EpisodeRepository;
+import com.movie.userservice.service.CloudinaryMediaService;
 import com.movie.userservice.service.StreamTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class StreamTokenServiceImpl implements StreamTokenService {
 
     private final EpisodeRepository episodeRepository;
+    private final CloudinaryMediaService cloudinaryMediaService;
 
     private static final long OTT_TTL_MS = 15 * 60 * 1000; // 15 minutes
     private static final long SESSION_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours
@@ -53,7 +55,7 @@ public class StreamTokenServiceImpl implements StreamTokenService {
             Optional<Episode> episodeOpt = episodeRepository.findById(episodeUuid);
             if (episodeOpt.isPresent() && episodeOpt.get().isActive()
                     && episodeOpt.get().getSourceM3u8Link() != null) {
-                m3u8Url = episodeOpt.get().getSourceM3u8Link();
+                m3u8Url = resolveSourceUrl(episodeOpt.get());
             } else {
                 throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
             }
@@ -85,7 +87,7 @@ public class StreamTokenServiceImpl implements StreamTokenService {
         long expiresAt = System.currentTimeMillis() + OTT_TTL_MS;
         ottStore.put(token, new OttInfo(m3u8Url, expiresAt));
 
-        log.debug("Generated OTT token {} for URL {}", token, m3u8Url);
+        log.debug("Generated OTT token {} for protected source", token);
 
         String streamUrl = normalizedStreamBaseUrl() + "/watch.m3u8?token=" + token;
         return new StreamTokenResponse(token, streamUrl);
@@ -113,7 +115,7 @@ public class StreamTokenServiceImpl implements StreamTokenService {
     public void registerSession(String sessionId, String remoteBaseUrl) {
         long expiresAt = System.currentTimeMillis() + SESSION_TTL_MS;
         sessionStore.put(sessionId, new SessionInfo(remoteBaseUrl, expiresAt));
-        log.info("Registered stream session {} with remote base URL {}", sessionId, remoteBaseUrl);
+        log.info("Registered protected stream session {}", sessionId);
     }
 
     @Override
@@ -163,5 +165,21 @@ public class StreamTokenServiceImpl implements StreamTokenService {
             return "http://localhost:8080/api/stream";
         }
         return streamBaseUrl.endsWith("/") ? streamBaseUrl.substring(0, streamBaseUrl.length() - 1) : streamBaseUrl;
+    }
+
+    private String resolveSourceUrl(Episode episode) {
+        if (episode.getProviderPublicId() != null && !episode.getProviderPublicId().isBlank()
+                && episode.getProviderVersion() != null) {
+            try {
+                return cloudinaryMediaService.createSignedEpisodeHlsUrl(
+                        episode.getProviderPublicId(),
+                        episode.getProviderVersion(),
+                        episode.getDeliveryMaxHeight()
+                );
+            } catch (Exception error) {
+                log.warn("Failed to regenerate Cloudinary HLS URL for episode {}", episode.getId(), error);
+            }
+        }
+        return episode.getSourceM3u8Link();
     }
 }

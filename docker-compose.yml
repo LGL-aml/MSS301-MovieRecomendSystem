@@ -307,6 +307,9 @@ services:
       - KC_DB_PASSWORD=${POSTGRES_PASSWORD:-password}
       - KC_HEALTH_ENABLED=true
       - KC_METRICS_ENABLED=true
+      - KC_HOSTNAME_URL=${KEYCLOAK_PUBLIC_URL:-http://localhost:8082}
+      - KC_PROXY=edge
+      - KC_HOSTNAME_STRICT=false
     ports:
       - "8082:8080"
     volumes:
@@ -425,6 +428,10 @@ services:
       - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-}
       - STRIPE_RETURN_URL=${STRIPE_RETURN_URL:-http://localhost:3000/api/subscriptions/payment-callback}
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+      - CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME:-}
+      - CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY:-}
+      - CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET:-}
+      - CLOUDINARY_FOLDER_PREFIX=${CLOUDINARY_FOLDER_PREFIX:-lauphim/catalog}
     depends_on:
       postgres:
         condition: service_healthy

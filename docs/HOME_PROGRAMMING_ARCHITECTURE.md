@@ -6,8 +6,8 @@ The home hero is a server-orchestrated slate, not a hardcoded FE list and not a
 pure recommender surface. Core Service composes, in order:
 
 1. up to `HOME_HERO_EDITORIAL_SLOTS` visible movies from effective scheduled
-   `editorial_placements`, ordered by explicit position; legacy `is_featured`
-   and `display_order` remain a migration fallback;
+   `editorial_placements`, ordered by explicit position. The default is three
+   manual campaign slots and each admin placement must have an end time;
 2. behavioral trending signals from Recommendation Service over
    `HOME_TRENDING_WINDOW_DAYS` (default seven days);
 3. visible `is_hot` movies;

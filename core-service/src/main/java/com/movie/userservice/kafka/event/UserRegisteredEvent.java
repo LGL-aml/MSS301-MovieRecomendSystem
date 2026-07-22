@@ -16,5 +16,6 @@ public class UserRegisteredEvent {
     private UUID accountId;
     private String email;
     private String fullName;
+    private String role;
     private LocalDateTime createdAt;
 }

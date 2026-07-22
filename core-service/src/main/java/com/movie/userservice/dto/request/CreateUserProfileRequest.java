@@ -1,5 +1,6 @@
 package com.movie.userservice.dto.request;
 
+import com.movie.userservice.enums.UserRole;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -25,4 +26,7 @@ public class CreateUserProfileRequest {
 
     @NotBlank(message = "Full name is required")
     private String fullName;
+
+    /** Vai trò cao nhất suy ra từ Keycloak (tuỳ chọn; mặc định USER). */
+    private UserRole role;
 }

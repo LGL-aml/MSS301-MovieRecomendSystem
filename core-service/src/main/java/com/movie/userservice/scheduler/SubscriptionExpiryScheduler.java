@@ -1,9 +1,12 @@
 package com.movie.userservice.scheduler;
 
+import com.movie.userservice.entity.UserProfile;
 import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.enums.NotificationType;
 import com.movie.userservice.enums.SubscriptionStatus;
+import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
+import com.movie.userservice.service.EmailService;
 import com.movie.userservice.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,10 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Scheduled job that expires overdue subscriptions and notifies users about
- * subscriptions that just expired or are about to expire.
+ * subscriptions that just expired or are about to expire via In-App Notification and Email.
  * Runs daily at 2:00 AM (configurable via app.subscription.expiry-check-cron).
  */
 @Component
@@ -27,7 +31,9 @@ import java.util.List;
 public class SubscriptionExpiryScheduler {
 
     private final UserSubscriptionRepository userSubscriptionRepository;
+    private final UserProfileRepository userProfileRepository;
     private final NotificationService notificationService;
+    private final EmailService emailService;
 
     @Value("${app.subscription.expiring-soon-days:3}")
     private int expiringSoonDays;
@@ -72,11 +78,26 @@ public class SubscriptionExpiryScheduler {
                                     ? "Gói sẽ được tự động gia hạn."
                                     : "Gia hạn sớm để không gián đoạn trải nghiệm."),
                     "/tai-khoan?tab=billing");
+
+            // Send Email Notification to user
+            Optional<UserProfile> profileOpt = userProfileRepository.findByAccountId(sub.getUserId());
+            if (profileOpt.isPresent()) {
+                UserProfile profile = profileOpt.get();
+                emailService.sendSubscriptionExpiringEmail(
+                        profile.getEmail(),
+                        profile.getFullName(),
+                        sub.getPlan().getName(),
+                        sub.getEndDate().toLocalDate(),
+                        daysLeft);
+            } else {
+                log.warn("UserProfile not found for userId {}, skipped sending expiring email", sub.getUserId());
+            }
+
             sub.setExpiringSoonNotifiedAt(now);
             userSubscriptionRepository.save(sub);
         }
         if (!expiringSoon.isEmpty()) {
-            log.info("Sent expiring-soon notifications to {} subscriptions", expiringSoon.size());
+            log.info("Sent expiring-soon in-app & email notifications to {} subscriptions", expiringSoon.size());
         }
     }
 }

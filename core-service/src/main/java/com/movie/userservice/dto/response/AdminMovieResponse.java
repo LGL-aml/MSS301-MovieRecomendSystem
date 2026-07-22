@@ -21,6 +21,8 @@ public record AdminMovieResponse(
         String episodeTotal,
         String quality,
         String lang,
+        String actor,
+        String director,
         String tmdbType,
         Double tmdbVoteAverage,
         Integer tmdbVoteCount,

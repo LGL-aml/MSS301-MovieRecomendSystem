@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LauPhim — Tính năng &amp; API (Demo)</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --panel2: #fafbfd; --border: #e4e9f1; --border2: #cdd6e3;
+    --text: #1a2430; --head: #10151d; --muted: #56657a; --faint: #8695a9;
+    --accent: #2e67e0; --accent-ink: #1e4fb8; --accent-soft: #e9f0fd;
+    --get: #17925a; --get-bg: #e3f3ea; --post: #b0741a; --post-bg: #faf0dc;
+    --put: #6d4bd6; --put-bg: #ece6fb; --del: #c4362e; --del-bg: #fbe7e5; --patch: #0f8a94; --patch-bg: #ddf3f4;
+    --public: #17925a; --auth: #b0741a; --admin: #c4362e;
+    --shadow: 0 1px 2px rgba(16,24,40,.04), 0 8px 24px rgba(16,24,40,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c1016; --panel: #141a22; --panel2: #10151c; --border: #232c38; --border2: #33404f;
+      --text: #d3dce7; --head: #f0f4f9; --muted: #94a2b4; --faint: #66748a;
+      --accent: #5e90f2; --accent-ink: #8fb2f7; --accent-soft: #16233c;
+      --get: #37b47d; --get-bg: #123021; --post: #e0a93c; --post-bg: #2c2413;
+      --put: #a98bf0; --put-bg: #211a3a; --del: #f0574f; --del-bg: #2e1917; --patch: #3bb6c0; --patch-bg: #10282b;
+      --public: #37b47d; --auth: #e0a93c; --admin: #f0574f;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, -apple-system, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(1200px 520px at 15% -8%, var(--accent-soft) 0%, transparent 60%), var(--bg);
+    color: var(--text); line-height: 1.55; -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace; }
+  .shell { max-width: 1080px; margin: 0 auto; padding: clamp(24px,5vw,60px) clamp(16px,4vw,40px) 80px; }
+  .eyebrow { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-ink); font-weight: 600; }
+  h1 { font-size: clamp(30px,6vw,50px); line-height: 1.04; letter-spacing: -.025em; margin: 12px 0 0; color: var(--head); font-weight: 800; }
+  h1 .dot { color: var(--accent); }
+  .lede { max-width: 70ch; margin: 14px 0 0; color: var(--muted); font-size: clamp(15px,1.8vw,17px); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .chip { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--muted); background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; }
+  .chip b { color: var(--text); font-weight: 600; }
+  h2 { font-size: clamp(19px,3vw,26px); letter-spacing: -.02em; color: var(--head); font-weight: 750; margin: 0; display: flex; align-items: baseline; gap: 12px; }
+  .snum { font-family: ui-monospace, Menlo, monospace; font-size: 13px; font-weight: 700; color: var(--accent); border: 1px solid var(--border2); border-radius: 8px; padding: 3px 9px; }
+  section { margin-top: clamp(40px,6vw,64px); }
+  .sub { color: var(--muted); font-size: 14.5px; margin: 6px 0 0; }
+  hr { height: 1px; background: var(--border); border: 0; margin: 16px 0 22px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
+  .card h3 { margin: 0 0 4px; font-size: 15.5px; color: var(--head); display: flex; align-items: center; gap: 8px; }
+  .card .n { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--faint); }
+  .card ul { margin: 10px 0 0; padding-left: 18px; font-size: 13.5px; color: var(--muted); }
+  .card li { margin: 3px 0; }
+  .card li b { color: var(--text); font-weight: 600; }
+
+  .tblwrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); margin-top: 14px; }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; font-size: 13.5px; }
+  caption { text-align: left; font-weight: 700; color: var(--head); padding: 14px 16px 4px; font-size: 15px; }
+  caption .cap-note { font-weight: 400; color: var(--faint); font-size: 12.5px; }
+  th { text-align: left; font-family: ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 8px 16px; border-bottom: 1px solid var(--border); }
+  td { padding: 9px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.path { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--text); white-space: nowrap; }
+  td.desc { color: var(--muted); }
+
+  .m { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; display: inline-block; min-width: 46px; text-align: center; }
+  .GET { color: var(--get); background: var(--get-bg); }
+  .POST { color: var(--post); background: var(--post-bg); }
+  .PUT { color: var(--put); background: var(--put-bg); }
+  .DELETE { color: var(--del); background: var(--del-bg); }
+  .PATCH { color: var(--patch); background: var(--patch-bg); }
+  .a { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; font-family: ui-monospace, Menlo, monospace; white-space: nowrap; }
+  .public { color: var(--public); border: 1px solid color-mix(in srgb, var(--public) 40%, transparent); }
+  .auth { color: var(--auth); border: 1px solid color-mix(in srgb, var(--auth) 40%, transparent); }
+  .admin { color: var(--admin); border: 1px solid color-mix(in srgb, var(--admin) 40%, transparent); }
+
+  pre { background: #0a0e14; color: #d6deea; border: 1px solid var(--border2); border-radius: 12px; padding: 16px 18px; overflow-x: auto; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; line-height: 1.8; box-shadow: var(--shadow); }
+  pre .c { color: #6e7c90; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .foot { margin-top: 60px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--faint); font-size: 13px; }
+  .flow { counter-reset: step; list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+  .flow li { position: relative; padding-left: 34px; font-size: 14px; color: var(--text); counter-increment: step; }
+  .flow li::before { content: counter(step); position: absolute; left: 0; top: -1px; width: 22px; height: 22px; border-radius: 7px; border: 1px solid var(--border2); background: var(--panel2); color: var(--accent); font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+
+  /* ==== Deep-dive (phần thuyết trình) ==== */
+  .feat { margin-top: 40px; padding-top: 26px; border-top: 1px dashed var(--border2); }
+  .feat:first-of-type { margin-top: 22px; padding-top: 0; border-top: 0; }
+  .feat h3 { font-size: 19px; letter-spacing: -.01em; color: var(--head); font-weight: 750; display: flex; align-items: center; gap: 10px; margin: 0; }
+  .fnum { font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 7px; padding: 3px 9px; }
+  .featsub { color: var(--muted); font-size: 13.5px; margin: 8px 0 16px; max-width: 78ch; }
+  .qalist { display: grid; gap: 10px; margin-top: 14px; }
+  .qa { background: var(--panel2); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; padding: 11px 15px; font-size: 13.5px; color: var(--text); line-height: 1.6; }
+  .qa b { color: var(--head); }
+  .qa.warn { border-left-color: var(--del); }
+  .fileref { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--accent-ink); background: var(--accent-soft); padding: 1px 6px; border-radius: 5px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header>
+    <div class="eyebrow">Tài liệu demo · Tổng quan hệ thống</div>
+    <h1>LauPhim<span class="dot">.</span> Tính năng &amp; API</h1>
+    <p class="lede">Nền tảng xem phim &amp; đề xuất nội dung. Kiến trúc microservices: Next.js (FE) · Spring Boot (API Gateway, Identity, Core) · FastAPI + LightGCN (Recommendation) · Keycloak (OIDC) · Kafka · PostgreSQL · Redis · Prometheus/Grafana/Loki. Tài liệu này liệt kê toàn bộ tính năng và endpoint API thực tế trong mã nguồn.</p>
+    <div class="chips">
+      <span class="chip"><b>16</b> nhóm nghiệp vụ</span>
+      <span class="chip"><b>3</b> Spring Boot services</span>
+      <span class="chip"><b>1</b> FastAPI (LightGCN)</span>
+      <span class="chip">Content: <b>KKPhim / PhimAPI</b></span>
+      <span class="chip">Auth: <b>Keycloak OIDC PKCE</b></span>
+      <a class="chip" href="#deep-dive" style="text-decoration:none">↳ Phần thuyết trình của tôi (<b>01·06·07·08</b>)</a>
+    </div>
+  </header>
+
+  <!-- ===== 01 Kiến trúc & chạy ===== -->
+  <section>
+    <h2><span class="snum">01</span> Kiến trúc &amp; cách chạy</h2>
+    <p class="sub">Các service, cổng, và pipeline dữ liệu.</p>
+    <hr />
+    <div class="grid">
+      <div class="card">
+        <h3>Services &amp; cổng</h3>
+        <ul>
+          <li><b>Frontend</b> (Next.js) — <span class="mono">:3000</span></li>
+          <li><b>API Gateway</b> (Spring Cloud Gateway) — <span class="mono">:8080</span></li>
+          <li><b>Discovery</b> (Eureka) — <span class="mono">:8761</span></li>
+          <li><b>Identity Service</b> (Keycloak-backed) — <span class="mono">:8082</span></li>
+          <li><b>Core Service</b> (catalog/interaction/sub) — <span class="mono">:8081</span></li>
+          <li><b>Recommendation</b> (FastAPI/LightGCN) — <span class="mono">:8000</span></li>
+          <li><b>Keycloak</b> <span class="mono">:8082</span> · <b>Grafana</b> <span class="mono">:3002</span> · <b>Prometheus</b> <span class="mono">:9090</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Pipeline dữ liệu phim</h3>
+        <ul>
+          <li><b>Sync:</b> Core-service (KkPhimApiClient) kéo phim từ <b>KKPhim/PhimAPI</b> → chuẩn hóa → <b>PostgreSQL</b>.</li>
+          <li><b>FE → Gateway → Core</b> đọc catalog nội bộ (không phụ thuộc trực tiếp PhimAPI; một số hàm còn PhimAPI làm fallback).</li>
+          <li><b>Interaction → Kafka/REST → Recommendation</b> (LightGCN + content-based + trending fallback).</li>
+          <li><b>Observability:</b> Micrometer → Prometheus → Grafana; logs → Loki; trace OpenTelemetry.</li>
+        </ul>
+      </div>
+    </div>
+    <pre><span class="c"># 1) Backend + hạ tầng</span>
+cd MSS301-MovieRecomendSystem
+docker compose up -d --build          <span class="c"># DB, Kafka, Keycloak, 3 Spring svc, FastAPI, Grafana...</span>
+docker compose ps                     <span class="c"># chờ tất cả healthy</span>
+
+<span class="c"># 2) Frontend</span>
+cd ../MSS301-MovieRecomendSystem-FE
+corepack pnpm install &amp;&amp; corepack pnpm dev   <span class="c"># http://localhost:3000</span></pre>
+  </section>
+
+  <!-- ===== 02 Tính năng ===== -->
+  <section>
+    <h2><span class="snum">02</span> Tính năng theo nhóm nghiệp vụ</h2>
+    <p class="sub">16 nhóm nghiệp vụ đã triển khai (kèm trang FE / endpoint chính).</p>
+    <hr />
+    <div class="grid">
+      <div class="card"><h3><span class="n">01</span> Tài khoản &amp; xác thực</h3><ul>
+        <li>Đăng ký, đăng nhập/đăng xuất <b>OIDC PKCE</b> (Keycloak), refresh token</li>
+        <li><b>Quên mật khẩu</b> qua Keycloak (email đặt lại)</li>
+        <li>Vai trò <b>ADMIN/USER</b>, JWT gate ở gateway + service</li>
+        <li>Admin tạo/khóa tài khoản</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">02</span> Quản lý phim</h3><ul>
+        <li>Sync KKPhim (ApiSource/SyncRun), phim lẻ/bộ/tập, thể loại/QG/năm</li>
+        <li>Mới cập nhật, nổi bật, hot; admin override metadata, ẩn/hiện</li>
+        <li>Admin: quản lý phim, nguồn API, chạy sync, xem sync-run</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">03</span> Tìm kiếm &amp; bộ lọc</h3><ul>
+        <li>Tìm theo tên, <b>diễn viên/đạo diễn</b>, nội dung, thể loại, QG</li>
+        <li>Lọc thể loại/QG/năm/ngôn ngữ/<b>loại (lẻ/bộ)</b>; gợi ý autocomplete</li>
+        <li><b>Lịch sử tìm kiếm</b> + ghi nhận click kết quả</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">04</span> Xem phim &amp; phát video</h3><ul>
+        <li><b>Stream token</b> có hạn (chống hotlink), proxy m3u8 + segment</li>
+        <li>Premium gate (PremiumType, giới hạn tập miễn phí), đổi tập</li>
+        <li>Event play/progress/complete gửi về reco</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">05</span> Tiến độ xem</h3><ul>
+        <li>Lưu/resume tiến độ, milestone 50%/90%</li>
+        <li><b>Continue watching</b> — danh sách xem tiếp</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">06</span> Danh sách yêu thích</h3><ul>
+        <li>Watchlist add/remove/check/list theo id &amp; slug; badge số lượng</li>
+        <li>Favorite là tín hiệu cho recommendation</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">07</span> Đánh giá &amp; cảm xúc</h3><ul>
+        <li><b>Rating 1–5</b> (trung bình + tổng lượt)</li>
+        <li><b>Like/Dislike</b> phim (reaction, tách khỏi rating)</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">08</span> Bình luận</h3><ul>
+        <li>Viết/xóa, vote up/down, <b>trả lời (reply)</b>, <b>báo cáo</b></li>
+        <li>Lọc từ ngữ; <b>kiểm duyệt admin</b> (ẩn/hiện + xem báo cáo)</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">09</span> Recommendation</h3><ul>
+        <li>Home cá nhân hóa, trending, similar, rerank (LightGCN)</li>
+        <li>Content-based + fallback; impressions/feedback online</li>
+        <li>Admin MLOps: KPI, path-mix, quản lý version model (promote/rollback)</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">10</span> Trending</h3><ul>
+        <li>Xếp hạng theo trọng số + time-decay, cache Redis</li>
+        <li>Độc lập LightGCN (chạy được cả khi chưa có model)</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">11</span> Gói thuê bao</h3><ul>
+        <li>Gói theo thời hạn (1/3/6/12 tháng), subscribe, gói của tôi, lịch sử</li>
+        <li><b>Hủy gia hạn</b> / bật-tắt auto-renew; gate quyền xem</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">12</span> Thanh toán</h3><ul>
+        <li>Luồng <b>MOCK</b> subscribe→callback (idempotent, chống trùng)</li>
+        <li>VNPay/Stripe (khung sandbox); admin billing: giao dịch, refund, hoàn</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">13</span> Quảng cáo</h3><ul>
+        <li>Ad pre/mid/post-roll, <b>miễn quảng cáo cho người có gói</b></li>
+        <li>Ghi impression/click; admin CRUD chiến dịch</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">14</span> Thông báo</h3><ul>
+        <li>In-app notification, đếm chưa đọc, đánh dấu đã đọc</li>
+        <li>Tự tạo khi thanh toán/kích hoạt gói thành công</li>
+      </ul></div>
+      <div class="card"><h3><span class="n">15</span> Báo cáo &amp; dashboard</h3><ul>
+        <li>Admin dashboard (user/movie), <b>business metrics</b> lên Grafana</li>
+        <li>KPI recommendation, ops debug; <b>audit log</b></li>
+      </ul></div>
+      <div class="card"><h3><span class="n">16</span> Quản trị viên</h3><ul>
+        <li>Quản lý user, phim, nguồn API, gói &amp; giao dịch (billing)</li>
+        <li>Kiểm duyệt bình luận, quảng cáo, audit log, MLOps recommendation</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <!-- ===== 03 API Reference ===== -->
+  <section>
+    <h2><span class="snum">03</span> API Reference</h2>
+    <p class="sub">Đường dẫn qua API Gateway <span class="mono">http://localhost:8080</span>. FE gọi qua proxy <span class="mono">/api/proxy/*</span> → gateway <span class="mono">/api/*</span>.</p>
+    <div class="legend">
+      <span><span class="m GET">GET</span></span><span><span class="m POST">POST</span></span><span><span class="m PUT">PUT</span></span><span><span class="m PATCH">PATCH</span></span><span><span class="m DELETE">DEL</span></span>
+      <span><span class="a public">PUBLIC</span> không cần đăng nhập</span>
+      <span><span class="a auth">AUTH</span> cần đăng nhập</span>
+      <span><span class="a admin">ADMIN</span> cần quyền admin</span>
+    </div>
+
+    <div class="tblwrap"><table>
+      <caption>Identity &amp; xác thực <span class="cap-note">— identity-service · /api/identity</span></caption>
+      <thead><tr><th>Method</th><th>Path</th><th>Quyền</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/identity/register</td><td><span class="a public">PUBLIC</span></td><td class="desc">Đăng ký tài khoản (tạo user Keycloak + phát event Kafka)</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/identity/forgot-password</td><td><span class="a public">PUBLIC</span></td><td class="desc">Gửi email đặt lại mật khẩu (Keycloak UPDATE_PASSWORD)</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/identity/admin/accounts</td><td><span class="a admin">ADMIN</span></td><td class="desc">Admin tạo tài khoản (trả mật khẩu tạm)</td></tr>
+        <tr><td><span class="m PUT">PUT</span></td><td class="path">/api/identity/admin/accounts/{id}/status</td><td><span class="a admin">ADMIN</span></td><td class="desc">Bật/tắt tài khoản</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="tblwrap"><table>
+      <caption>Catalog phim <span class="cap-note">— core-service · /api/movies, /api/categories</span></caption>
+      <thead><tr><th>Method</th><th>Path</th><th>Quyền</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies</td><td><span class="a public">PUBLIC</span></td><td class="desc">Tất cả phim (phân trang)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies/latest</td><td><span class="a public">PUBLIC</span></td><td class="desc">Phim mới cập nhật</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies/trending</td><td><span class="a public">PUBLIC</span></td><td class="desc">Phim nổi bật (popularity)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies/countries</td><td><span class="a public">PUBLIC</span></td><td class="desc">Danh sách quốc gia (cho bộ lọc)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies/countries/{slug}</td><td><span class="a public">PUBLIC</span></td><td class="desc">Phim theo quốc gia</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies/categories/{slug}</td><td><span class="a public">PUBLIC</span></td><td class="desc">Phim theo thể loại</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies/search</td><td><span class="a public">PUBLIC</span></td><td class="desc">Tìm kiếm: keyword, category, country, year, lang, <b>type</b>, sort (khớp cả diễn viên/đạo diễn)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies/search/suggestions</td><td><span class="a public">PUBLIC</span></td><td class="desc">Gợi ý tìm kiếm (autocomplete)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies/{slug}/related</td><td><span class="a public">PUBLIC</span></td><td class="desc">Phim liên quan</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/movies/{slug}</td><td><span class="a public">PUBLIC</span></td><td class="desc">Chi tiết phim (kèm tập, stream token, khóa premium)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/categories</td><td><span class="a public">PUBLIC</span></td><td class="desc">Danh sách thể loại</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="tblwrap"><table>
+      <caption>Phát video <span class="cap-note">— core-service · /api/stream</span></caption>
+      <thead><tr><th>Method</th><th>Path</th><th>Quyền</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="m POST">POST</span><br /><span class="m GET">GET</span></td><td class="path">/api/stream/token</td><td><span class="a auth">AUTH</span></td><td class="desc">Tạo stream token có hạn cho 1 tập</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/stream/watch.m3u8</td><td><span class="a public">PUBLIC</span></td><td class="desc">Proxy playlist HLS (kiểm token, hotlink, đặt cookie phiên)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/stream/{*subpath}</td><td><span class="a public">PUBLIC</span></td><td class="desc">Proxy sub-playlist / segment .ts</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="tblwrap"><table>
+      <caption>Tương tác: bình luận · rating · reaction · tiến độ <span class="cap-note">— core-service · /api/interactions</span></caption>
+      <thead><tr><th>Method</th><th>Path</th><th>Quyền</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/interactions/movies/{slug}/comments</td><td><span class="a public">PUBLIC</span></td><td class="desc">Danh sách bình luận (kèm reply lồng nhau)</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/interactions/movies/{slug}/comments</td><td><span class="a auth">AUTH</span></td><td class="desc">Viết bình luận</td></tr>
+        <tr><td><span class="m DELETE">DEL</span></td><td class="path">.../comments/{id}</td><td><span class="a auth">AUTH</span></td><td class="desc">Xóa bình luận của mình (hoặc admin)</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">.../comments/{id}/vote</td><td><span class="a auth">AUTH</span></td><td class="desc">Vote up/down</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">.../comments/{id}/replies</td><td><span class="a auth">AUTH</span></td><td class="desc">Trả lời bình luận</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">.../comments/{id}/report</td><td><span class="a auth">AUTH</span></td><td class="desc">Báo cáo bình luận</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/interactions/movies/{slug}/events</td><td><span class="a auth">AUTH</span></td><td class="desc">Gửi sự kiện (view_detail / play / search_click)</td></tr>
+        <tr><td><span class="m GET">GET</span><br /><span class="m PUT">PUT</span></td><td class="path">/api/interactions/movies/{slug}/progress</td><td><span class="a auth">AUTH</span></td><td class="desc">Lấy / lưu tiến độ xem</td></tr>
+        <tr><td><span class="m GET">GET</span><br /><span class="m PUT">PUT</span><br /><span class="m DELETE">DEL</span></td><td class="path">/api/interactions/movies/{slug}/rating</td><td><span class="a auth">AUTH</span></td><td class="desc">Xem / đặt / xóa rating 1–5</td></tr>
+        <tr><td><span class="m GET">GET</span><br /><span class="m PUT">PUT</span><br /><span class="m DELETE">DEL</span></td><td class="path">/api/interactions/movies/{slug}/reaction</td><td><span class="a auth">AUTH</span></td><td class="desc">Like/Dislike phim (type=LIKE|DISLIKE)</td></tr>
+        <tr><td><span class="m GET">GET</span><br /><span class="m POST">POST</span><br /><span class="m DELETE">DEL</span></td><td class="path">/api/interactions/search-history</td><td><span class="a auth">AUTH</span></td><td class="desc">Lịch sử tìm kiếm: xem / ghi / xóa</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/interactions/continue-watching</td><td><span class="a auth">AUTH</span></td><td class="desc">Danh sách xem tiếp</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="tblwrap"><table>
+      <caption>Người dùng · Watchlist · Thông báo <span class="cap-note">— core-service · /api/users</span></caption>
+      <thead><tr><th>Method</th><th>Path</th><th>Quyền</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/users/me</td><td><span class="a auth">AUTH</span></td><td class="desc">Hồ sơ của tôi</td></tr>
+        <tr><td><span class="m GET">GET</span><br /><span class="m PUT">PUT</span></td><td class="path">/api/users/{accountId}</td><td><span class="a auth">AUTH</span></td><td class="desc">Xem / cập nhật hồ sơ</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/users/watchlist</td><td><span class="a auth">AUTH</span></td><td class="desc">Danh sách yêu thích (phân trang)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/users/watchlist/count</td><td><span class="a auth">AUTH</span></td><td class="desc">Số phim yêu thích</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/users/watchlist/check/{id|slug}</td><td><span class="a auth">AUTH</span></td><td class="desc">Kiểm tra đã yêu thích chưa</td></tr>
+        <tr><td><span class="m POST">POST</span><br /><span class="m DELETE">DEL</span></td><td class="path">/api/users/watchlist/{id} · /slug/{slug}</td><td><span class="a auth">AUTH</span></td><td class="desc">Thêm / xóa yêu thích (theo id hoặc slug)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/users/notifications</td><td><span class="a auth">AUTH</span></td><td class="desc">Danh sách thông báo</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/users/notifications/unread-count</td><td><span class="a auth">AUTH</span></td><td class="desc">Đếm thông báo chưa đọc</td></tr>
+        <tr><td><span class="m PUT">PUT</span></td><td class="path">/api/users/notifications/{id}/read · /read-all</td><td><span class="a auth">AUTH</span></td><td class="desc">Đánh dấu đã đọc</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="tblwrap"><table>
+      <caption>Gói thuê bao &amp; thanh toán <span class="cap-note">— core-service · /api/subscriptions</span></caption>
+      <thead><tr><th>Method</th><th>Path</th><th>Quyền</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/subscriptions/plans</td><td><span class="a public">PUBLIC</span></td><td class="desc">Danh sách gói đang mở bán</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/subscriptions/my</td><td><span class="a auth">AUTH</span></td><td class="desc">Gói đang hoạt động của tôi</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/subscriptions/subscribe</td><td><span class="a auth">AUTH</span></td><td class="desc">Đăng ký gói (tạo giao dịch thanh toán)</td></tr>
+        <tr><td><span class="m GET">GET</span><br /><span class="m POST">POST</span></td><td class="path">/api/subscriptions/payment-callback</td><td><span class="a public">PUBLIC</span></td><td class="desc">Callback/webhook cổng thanh toán (idempotent)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/subscriptions/history</td><td><span class="a auth">AUTH</span></td><td class="desc">Lịch sử giao dịch</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/subscriptions/cancel</td><td><span class="a auth">AUTH</span></td><td class="desc">Hủy gia hạn (giữ quyền tới hết hạn)</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/subscriptions/auto-renew</td><td><span class="a auth">AUTH</span></td><td class="desc">Bật/tắt tự động gia hạn</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="tblwrap"><table>
+      <caption>Quảng cáo <span class="cap-note">— core-service · /api/ads</span></caption>
+      <thead><tr><th>Method</th><th>Path</th><th>Quyền</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/ads/serve?type=PRE_ROLL</td><td><span class="a public">PUBLIC</span></td><td class="desc">Lấy quảng cáo cho slot (null nếu người dùng có gói = miễn ad)</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/ads/{id}/impression · /click</td><td><span class="a public">PUBLIC</span></td><td class="desc">Ghi nhận impression / click</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="tblwrap"><table>
+      <caption>Recommendation <span class="cap-note">— FastAPI · gateway /api/recommendations/* → /recommendations/*</span></caption>
+      <thead><tr><th>Method</th><th>Path</th><th>Quyền</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/recommendations/home</td><td><span class="a auth">AUTH</span></td><td class="desc">Đề xuất cá nhân hóa (LightGCN + content-based)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/recommendations/trending</td><td><span class="a public">PUBLIC</span></td><td class="desc">Trending (window_days, time-decay, cache Redis)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/recommendations/similar</td><td><span class="a public">PUBLIC</span></td><td class="desc">Phim tương tự (embedding / fallback)</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/recommendations/rerank</td><td><span class="a auth">AUTH</span></td><td class="desc">Xếp lại danh sách ứng viên</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/recommendations/impressions · /feedback</td><td><span class="a auth">AUTH</span></td><td class="desc">Ghi impression / feedback (click/play/like...)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/recommendations/ops/kpi · /path-mix · /overview</td><td><span class="a admin">ADMIN</span></td><td class="desc">KPI &amp; chẩn đoán online (funnel, tỉ lệ fallback)</td></tr>
+        <tr><td><span class="m POST">POST</span><br /><span class="m GET">GET</span></td><td class="path">/events · /events/users/{id}/history · /profile · /events/movies/{id}/stats</td><td><span class="a auth">AUTH</span></td><td class="desc">Event service: ghi sự kiện, lịch sử &amp; hồ sơ tương tác</td></tr>
+        <tr><td><span class="m GET">GET</span><br /><span class="m POST">POST</span></td><td class="path">/model/status · /reload · /versions · /promote · /rollback · /score</td><td><span class="a admin">ADMIN</span></td><td class="desc">MLOps: quản lý &amp; phục vụ model LightGCN</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="tblwrap"><table>
+      <caption>Quản trị (Admin) <span class="cap-note">— core-service · /api/admin — yêu cầu ADMIN</span></caption>
+      <thead><tr><th>Method</th><th>Path</th><th>Mô tả</th></tr></thead>
+      <tbody>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/admin/dashboard/stats</td><td class="desc">Thống kê tổng quan (user, phim)</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/admin/movies · /{id} · /{id}/episodes</td><td class="desc">Danh sách / chi tiết / tập phim (quản trị)</td></tr>
+        <tr><td><span class="m PATCH">PATCH</span></td><td class="path">/api/admin/movies/{id}/visibility · /featured · /hot · /overrides</td><td class="desc">Ẩn/hiện, nổi bật, hot, override metadata</td></tr>
+        <tr><td><span class="m POST">POST</span></td><td class="path">/api/admin/movies/bulk-action · /{id}/sync</td><td class="desc">Thao tác hàng loạt / sync 1 phim</td></tr>
+        <tr><td><span class="m GET">GET</span><span class="m PATCH">PATCH</span><span class="m POST">POST</span></td><td class="path">/api/admin/api-sources · /{id} · /{id}/health-check · /{id}/sync · /{id}/sync-runs</td><td class="desc">Quản lý nguồn API, kiểm tra sức khỏe, chạy &amp; xem lịch sử sync</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/admin/users · /admin/profiles · /admin/stats · /search</td><td class="desc">Quản lý người dùng (qua /api/users/*)</td></tr>
+        <tr><td><span class="m GET">GET</span><span class="m POST">POST</span><span class="m PUT">PUT</span></td><td class="path">/api/admin/billing/plans · /subscriptions · /payments</td><td class="desc">Quản lý gói, thuê bao (cancel/extend/grant), giao dịch (mark-failed/refunded), thống kê doanh thu</td></tr>
+        <tr><td><span class="m GET">GET</span><span class="m PUT">PUT</span></td><td class="path">/api/admin/comments/reports · /{id}/hide · /{id}/unhide</td><td class="desc">Kiểm duyệt bình luận: xem báo cáo, ẩn/hiện</td></tr>
+        <tr><td><span class="m GET">GET</span><span class="m POST">POST</span><span class="m PUT">PUT</span></td><td class="path">/api/admin/ads · /{id}/active</td><td class="desc">Quản lý chiến dịch quảng cáo</td></tr>
+        <tr><td><span class="m GET">GET</span></td><td class="path">/api/admin/audit-logs</td><td class="desc">Nhật ký kiểm toán (hành động admin/nhạy cảm)</td></tr>
+        <tr><td><span class="m GET">GET</span><span class="m POST">POST</span></td><td class="path">/api/admin/recommendations/overview · /kpi · /model/*</td><td class="desc">Console MLOps: KPI, debug, quản lý version model</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ===== 04 Luồng demo ===== -->
+  <section>
+    <h2><span class="snum">04</span> Gợi ý luồng demo</h2>
+    <p class="sub">Kịch bản đi hết giá trị cốt lõi: user action → lưu → event → recommendation → metrics.</p>
+    <hr />
+    <ol class="flow">
+      <li><b>Trang chủ</b>: hàng phim mới / nổi bật / trending / kho anime (catalog nội bộ) + hàng đề xuất.</li>
+      <li><b>Tìm kiếm</b>: gõ tên phim / diễn viên → lọc thể loại/QG/năm/loại; xem gợi ý autocomplete.</li>
+      <li><b>Đăng nhập</b> (Keycloak) — thử cả luồng <b>quên mật khẩu</b>.</li>
+      <li><b>Chi tiết phim</b>: đọc mô tả, <b>rating sao</b>, <b>like/dislike</b>, <b>yêu thích</b>, bình luận + <b>trả lời/báo cáo</b>.</li>
+      <li><b>Xem phim</b>: phát HLS qua stream-token; tua → lưu tiến độ; quay lại thấy <b>continue watching</b>.</li>
+      <li><b>Gói VIP</b>: xem gói → subscribe (MOCK) → nhận <b>thông báo</b> → vào "Gói của tôi" → <b>hủy gia hạn</b>.</li>
+      <li><b>Admin</b> (tài khoản ADMIN): dashboard, quản lý phim/nguồn API/sync, kiểm duyệt bình luận, quản lý gói &amp; giao dịch, quảng cáo, audit log.</li>
+      <li><b>Grafana</b> <span class="mono">:3002</span>: dashboard "LauPhim · Business" (số phim, gói hoạt động, doanh thu, rating/comment...) + KPI recommendation.</li>
+    </ol>
+  </section>
+
+  <!-- ===== 05 Đi sâu 4 nghiệp vụ phụ trách ===== -->
+  <section id="deep-dive">
+    <h2><span class="snum">05</span> Đi sâu 4 nghiệp vụ phụ trách (phần thuyết trình)</h2>
+    <p class="sub">Tài khoản &amp; xác thực (01) · Watchlist (06) · Đánh giá &amp; cảm xúc (07) · Bình luận (08) — luồng end-to-end, entity/DB, API chi tiết với file:line thật trong mã nguồn, và các câu hỏi thầy hay hỏi kèm câu trả lời.</p>
+    <hr />
+
+    <!-- 01 Auth -->
+    <article class="feat">
+      <h3><span class="fnum">01</span> Tài khoản &amp; xác thực</h3>
+      <p class="featsub">FE (Next.js, NextAuth/Auth.js v5) đăng nhập <b>trực tiếp với Keycloak</b> bằng Authorization Code + PKCE (S256). Backend (api-gateway, identity-service, core-service) — mỗi service tự xác thực JWT độc lập (OAuth2 Resource Server); không có "API login" trung gian nào ở backend, đăng ký &amp; quên-mật-khẩu mới đi qua identity-service.</p>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Kiến trúc &amp; thành phần</h3>
+          <ul>
+            <li>Realm <span class="mono">lauphim-realm</span> · client <span class="mono">lauphim-web</span> (public, PKCE S256 — dùng bởi FE)</li>
+            <li>Client <span class="mono">lauphim-identity-svc</span> (confidential, service-account — identity-service gọi Keycloak Admin API)</li>
+            <li>3 Resource Server độc lập: api-gateway, identity-service, core-service — mỗi service tự verify chữ ký JWT qua JWKS, không tin cậy lẫn nhau</li>
+            <li>2 role realm: <span class="mono">ADMIN</span>, <span class="mono">USER</span>, gán qua Keycloak Admin REST API</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Đăng ký (Register)</h3>
+          <ul>
+            <li><span class="fileref">RegistrationController</span> → <span class="fileref">RegisterUserUseCase</span> → gọi Keycloak Admin REST (Spring <span class="mono">RestClient</span> tự viết tay, không dùng SDK admin-client) để tạo user + gán role <span class="mono">USER</span></li>
+            <li>Publish Kafka topic <span class="mono">user.registered</span> → core-service consume, tạo dòng <span class="mono">user_profiles</span></li>
+            <li>Nếu <span class="mono">GET /api/users/me</span> chạy trước khi Kafka kịp xử lý → tự "self-heal" tạo profile từ claim JWT ngay lúc đó</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Quên mật khẩu</h3>
+          <ul>
+            <li><span class="fileref">PasswordController</span> → Keycloak Admin API <span class="mono">execute-actions-email</span> (yêu cầu <span class="mono">UPDATE_PASSWORD</span>)</li>
+            <li>Luôn trả message chung chung dù email tồn tại hay không → <b>chống dò email (user enumeration)</b></li>
+            <li>Đổi mật khẩu thật diễn ra trên trang Keycloak hosted UI qua link email — app không có form đổi mật khẩu riêng</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>JWT gate (gateway + service)</h3>
+          <ul>
+            <li>Mỗi service đọc role từ 2 vị trí claim: <span class="mono">realm_access.roles</span> và claim phẳng <span class="mono">roles</span> (protocol mapper riêng)</li>
+            <li><span class="fileref">KeycloakRolesConverter</span> map role → <span class="mono">ROLE_ADMIN</span>/<span class="mono">ROLE_USER</span> cho Spring Security</li>
+            <li>api-gateway: <span class="mono">SecurityWebFilterChain</span> (reactive) + <span class="mono">ReactiveAuthorizationManager</span> tuỳ biến cho <span class="mono">/api/admin/**</span></li>
+            <li>identity-service &amp; core-service: <span class="mono">@PreAuthorize("hasRole('ADMIN')")</span> ở tầng method, cộng thêm rule chặn theo URL</li>
+          </ul>
+        </div>
+      </div>
+
+      <ol class="flow">
+        <li><b>Đăng nhập</b>: FE redirect sang Keycloak <span class="mono">/protocol/openid-connect/auth</span> kèm <span class="mono">code_challenge</span> (S256) do NextAuth tự sinh, lưu <span class="mono">code_verifier</span> trong cookie ký/mã hoá tạm.</li>
+        <li>User đăng nhập trên trang Keycloak (theme riêng <span class="mono">lauphim</span>) → Keycloak redirect về <span class="mono">/api/auth/callback/keycloak?code=...</span>.</li>
+        <li><b>NextAuth (server-side, Node.js)</b> đổi <span class="mono">code</span> + <span class="mono">code_verifier</span> lấy access/refresh/id token — gọi <b>thẳng tới Keycloak</b>, không qua api-gateway. Vì <span class="mono">lauphim-web</span> là public client (không secret), PKCE thay thế vai trò "chứng minh danh tính client".</li>
+        <li>Token lưu trong <b>1 cookie session mã hoá (JWE), httpOnly</b> — JS phía trình duyệt không đọc được; role được giải mã sẵn từ access token và gắn vào session ngay lúc này.</li>
+        <li>Gọi API nghiệp vụ: FE gắn <span class="mono">Authorization: Bearer &lt;access_token&gt;</span> → <span class="mono">/api/proxy/*</span> (Next.js route forward nguyên header) → <b>api-gateway</b> verify chữ ký JWT qua JWKS + kiểm tra quyền theo route → <b>core-service</b> verify lại độc lập lần nữa.</li>
+        <li><b>Refresh token</b>: không có timer riêng — mỗi lần NextAuth tính lại session (mỗi request/điều hướng), nếu access token còn hạn &lt; 60 giây thì tự gọi <span class="mono">grant_type=refresh_token</span> thẳng tới Keycloak; refresh thất bại → đánh dấu lỗi &amp; ép đăng xuất mọi tab.</li>
+      </ol>
+
+      <div class="tblwrap"><table>
+        <caption>Realm &amp; Client config thật <span class="cap-note">— infra/keycloak/realm-export.json</span></caption>
+        <thead><tr><th>Thuộc tính</th><th>Giá trị</th></tr></thead>
+        <tbody>
+          <tr><td class="path">Realm</td><td class="desc">lauphim-realm (loginWithEmailAllowed, registrationEmailAsUsername, custom theme "lauphim")</td></tr>
+          <tr><td class="path">Client FE</td><td class="desc"><span class="mono">lauphim-web</span> — public client, standardFlow bật, PKCE <span class="mono">S256</span> bắt buộc, direct-access-grants <b>tắt</b> (không login bằng password trực tiếp tới Keycloak)</td></tr>
+          <tr><td class="path">Client identity-service</td><td class="desc"><span class="mono">lauphim-identity-svc</span> — confidential, service-account (auth-mode phụ; mặc định dùng ROPC admin/admin trên master realm)</td></tr>
+          <tr><td class="path">Redirect URI</td><td class="desc"><span class="mono">http://localhost:3000/api/auth/callback/keycloak</span></td></tr>
+          <tr><td class="path">Tài khoản demo có sẵn</td><td class="desc"><span class="mono">admin@lauphim.com / admin123</span> (ADMIN+USER) · <span class="mono">user@lauphim.com / user123</span> (USER)</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="qalist">
+        <div class="qa"><b>Vì sao dùng PKCE dù đã có backend?</b> — <span class="mono">lauphim-web</span> là public client (chạy trên trình duyệt, không giữ được secret). PKCE (code_verifier/code_challenge) thay thế client secret để chống đánh cắp authorization code giữa đường.</div>
+        <div class="qa"><b>Refresh token có bị lộ ra JS không?</b> — Không. Với <span class="mono">session.strategy: "jwt"</span>, toàn bộ token nằm trong 1 cookie <b>httpOnly</b> mã hoá phía NextAuth server; phía client chỉ thấy access token tạm thời qua <span class="mono">useSession()</span> để gắn header, không dùng <span class="mono">localStorage</span>.</div>
+        <div class="qa warn"><b>Khoá tài khoản có thật sự chặn đăng nhập?</b> — Chỉ endpoint <span class="mono">PUT /api/identity/admin/accounts/{id}/status</span> (identity-service) gọi Keycloak <span class="mono">enabled=false</span> mới thật sự vô hiệu hoá đăng nhập. Endpoint <span class="mono">PATCH /api/users/{id}/status</span> mà UI admin dashboard hiện đang gọi chỉ đổi cờ <span class="mono">status</span> cục bộ trong bảng <span class="mono">user_profiles</span> — <b>không</b> gọi Keycloak, nên JWT cũ vẫn dùng được tới khi hết hạn. Nên nói thẳng điểm này nếu bị hỏi xoáy.</div>
+        <div class="qa"><b>Quên mật khẩu có gửi mail thật không?</b> — Trong môi trường demo, realm chưa cấu hình SMTP nên lời gọi Keycloak lỗi âm thầm (bị nuốt/log warning), API vẫn trả 200 với thông điệp chung — đúng chủ đích "không lộ thông tin tài khoản", nhưng cũng đồng nghĩa email chưa gửi thật nếu SMTP chưa cấu hình.</div>
+      </div>
+    </article>
+
+    <!-- 06 Watchlist -->
+    <article class="feat">
+      <h3><span class="fnum">06</span> Danh sách yêu thích (Watchlist)</h3>
+      <p class="featsub">Bảng <span class="mono">watchlists</span> (accountId, movie [FK], addedAt, note) ràng buộc <span class="mono">UNIQUE(account_id, movie_id)</span>. Schema tự sinh bởi Hibernate (<span class="mono">ddl-auto: update</span>), không dùng Flyway/Liquibase.</p>
+
+      <div class="tblwrap"><table>
+        <caption>API chi tiết <span class="cap-note">— UserProfileController · /api/users/watchlist</span></caption>
+        <thead><tr><th>Method</th><th>Path</th><th>Mô tả</th></tr></thead>
+        <tbody>
+          <tr><td><span class="m GET">GET</span></td><td class="path">/api/users/watchlist</td><td class="desc">Danh sách (Page thật của Spring Data, sắp theo addedAt desc)</td></tr>
+          <tr><td><span class="m GET">GET</span></td><td class="path">/api/users/watchlist/count</td><td class="desc">Badge số lượng — <b>COUNT(*) trực tiếp</b>, không cache/denormalize</td></tr>
+          <tr><td><span class="m GET">GET</span></td><td class="path">/api/users/watchlist/check/{id} · /check/slug/{slug}</td><td class="desc">Kiểm tra đã yêu thích (EXISTS query)</td></tr>
+          <tr><td><span class="m POST">POST</span></td><td class="path">/api/users/watchlist/{id} · /slug/{slug}</td><td class="desc">Thêm — 2 route nhưng <b>chung 1 service method</b>; route theo slug tự sync phim về DB nếu chưa có rồi gọi lại theo id</td></tr>
+          <tr><td><span class="m DELETE">DEL</span></td><td class="path">/api/users/watchlist/{id} · /slug/{slug}</td><td class="desc">Xoá — chia sẻ đúng cơ chế như trên</td></tr>
+        </tbody>
+      </table></div>
+
+      <ol class="flow">
+        <li>User bấm icon trái tim ở trang chi tiết phim → FE ưu tiên gọi theo <span class="mono">movie.id</span> nếu có, fallback theo slug.</li>
+        <li>core-service kiểm tra tồn tại (409 nếu đã có), lưu dòng <span class="mono">watchlists</span>.</li>
+        <li>Bắn <b>sự kiện async, fire-and-forget</b> (không qua Kafka) — <span class="fileref">RecommendationEventPublisher</span> gọi <span class="mono">POST {recommendation-service}/events</span> với type <span class="mono">favorite</span>/<span class="mono">unfavorite</span>.</li>
+        <li>recommendation_backend (FastAPI) ghi vào bảng <span class="mono">rec_events</span> với <b>trọng số 6.0</b> (favorite) / <b>-6.0</b> (unfavorite) — cao nhất trong toàn bộ bảng trọng số tín hiệu (cao hơn cả "xem hết phim" = 5.0).</li>
+        <li>Trọng số này nạp vào: (a) danh sách chặn gợi ý tương lai khi unfavorite/dislike, (b) tính trending theo time-decay, (c) tập dữ liệu huấn luyện LightGCN (cạnh dương trong đồ thị user–movie).</li>
+      </ol>
+
+      <div class="qalist">
+        <div class="qa"><b>Vì sao có API theo cả id lẫn slug?</b> — Chỉ 1 luồng service bên dưới; route theo slug gọi <span class="mono">findOrSyncMovie</span> để tự đồng bộ phim từ nguồn ngoài về DB nội bộ nếu chưa từng lưu, rồi uỷ quyền lại cho method theo id.</div>
+        <div class="qa"><b>Watchlist là "tín hiệu cho recommendation" cụ thể ra sao?</b> — Không qua Kafka mà gọi REST bất đồng bộ tới recommendation-service; trọng số 6.0 được chọn cao nhất vì đây là hành động chủ động, rõ ràng nhất thể hiện sở thích (so với xem lướt qua).</div>
+        <div class="qa warn"><b>Số badge có realtime không?</b> — Mỗi lần hiển thị đều chạy lại <span class="mono">COUNT(*)</span>, không có cột đếm sẵn hay cache; badge trên header chỉ fetch lại khi phiên đăng nhập đổi, không tự cập nhật ngay khi thêm/xoá ở trang chi tiết (cần refresh trang).</div>
+      </div>
+    </article>
+
+    <!-- 07 Rating & Reaction -->
+    <article class="feat">
+      <h3><span class="fnum">07</span> Đánh giá &amp; cảm xúc (Rating &amp; Reaction)</h3>
+      <p class="featsub">2 bảng tách biệt: <span class="mono">movie_ratings</span> (điểm 1–5) và <span class="mono">movie_reactions</span> (LIKE/DISLIKE) — cùng ràng buộc <span class="mono">UNIQUE(account_id, movie_id)</span> nhưng mang ý nghĩa nghiệp vụ khác nhau (có thể vừa rate vừa like/dislike cùng 1 phim).</p>
+
+      <div class="tblwrap"><table>
+        <caption>API chi tiết <span class="cap-note">— InteractionController · /api/interactions/movies/{slug}</span></caption>
+        <thead><tr><th>Method</th><th>Path</th><th>Mô tả</th></tr></thead>
+        <tbody>
+          <tr><td><span class="m GET">GET</span></td><td class="path">/api/interactions/movies/{slug}/rating</td><td class="desc">Điểm trung bình + tổng lượt + điểm của tôi (tính AVG/COUNT trực tiếp mỗi lần gọi)</td></tr>
+          <tr><td><span class="m PUT">PUT</span></td><td class="path">.../rating</td><td class="desc">Body <span class="mono">{score: 1..5}</span> — upsert (ghi đè điểm cũ nếu đã rate trước đó)</td></tr>
+          <tr><td><span class="m DELETE">DEL</span></td><td class="path">.../rating</td><td class="desc">Xoá điểm của tôi</td></tr>
+          <tr><td><span class="m GET">GET</span></td><td class="path">.../reaction</td><td class="desc">Số like/dislike + cảm xúc của tôi</td></tr>
+          <tr><td><span class="m PUT">PUT</span></td><td class="path">.../reaction?type=LIKE|DISLIKE</td><td class="desc">Query param (không phải JSON body) — set/đổi cảm xúc</td></tr>
+          <tr><td><span class="m DELETE">DEL</span></td><td class="path">.../reaction</td><td class="desc">Gỡ cảm xúc (không bắn sự kiện recommendation, khác với xoá rating)</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Không denormalize</h3>
+          <ul>
+            <li>Trung bình rating = <span class="mono">SELECT AVG(score)</span> (JPQL) mỗi request, không có cột cache trên bảng phim</li>
+            <li>Like/Dislike count = <span class="mono">COUNT(*) WHERE reactionType=...</span> mỗi request</li>
+            <li>Đơn giản, luôn đúng dữ liệu tức thời, đánh đổi hiệu năng khi traffic lớn (điểm cải tiến nếu bị hỏi)</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Toggle reaction — 1 row duy nhất</h3>
+          <ul>
+            <li>Like rồi Dislike <b>không</b> tạo row mới — cùng 1 dòng, field <span class="mono">reactionType</span> bị ghi đè</li>
+            <li>Ràng buộc unique(account, movie) đảm bảo cấu trúc không thể tồn tại đồng thời cả 2 cảm xúc</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Trọng số gửi recommendation</h3>
+          <ul>
+            <li>Rating: 1★=-4.0 · 2★=-2.0 · 3★=1.0 · 4★=4.0 · <b>5★=6.0</b> (bằng đúng trọng số "yêu thích")</li>
+            <li>Reaction: Like=4.0 · Dislike=-3.0</li>
+            <li>Cùng pipeline REST <span class="mono">/events</span> như watchlist (không phải Kafka)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="qalist">
+        <div class="qa"><b>Rating và Reaction khác nhau thế nào, sao không gộp?</b> — Rating là thang đo 1–5 mang tính "đánh giá chất lượng"; Reaction là tín hiệu nhị phân nhanh kiểu "thích/không thích", tách khỏi rating theo đúng thiết kế (có ghi rõ trong Javadoc của entity) — một phim có thể vừa được 4 sao vừa bị dislike, hai trục thông tin độc lập cho recommendation.</div>
+        <div class="qa"><b>Vì sao 5 sao có trọng số bằng watchlist (6.0)?</b> — Cả hai đều là tín hiệu tích cực mạnh nhất người dùng chủ động thể hiện; ngược lại 1 sao (-4.0) bị phạt nặng hơn cả dislike (-3.0) vì rating thấp là phản hồi rõ ràng và có chủ đích hơn.</div>
+      </div>
+    </article>
+
+    <!-- 08 Comments -->
+    <article class="feat">
+      <h3><span class="fnum">08</span> Bình luận (Comments)</h3>
+      <p class="featsub">Bảng <span class="mono">comments</span> tự tham chiếu (parentId) cho reply; <b>không có bảng CommentVote riêng</b> — vote được lưu bằng 2 tập hợp <span class="mono">Set&lt;UUID&gt;</span> (<span class="mono">upvoters</span>/<span class="mono">downvoters</span>, Hibernate <span class="mono">@ElementCollection</span> → 2 bảng phụ). Bảng <span class="mono">comment_reports</span> riêng cho báo cáo, ràng buộc <span class="mono">UNIQUE(comment_id, reporter_account_id)</span>.</p>
+
+      <div class="tblwrap"><table>
+        <caption>API chi tiết <span class="cap-note">— CommentController · /api/interactions/movies/{slug}/comments</span></caption>
+        <thead><tr><th>Method</th><th>Path</th><th>Mô tả</th></tr></thead>
+        <tbody>
+          <tr><td><span class="m GET">GET</span></td><td class="path">/api/interactions/movies/{slug}/comments</td><td class="desc">Danh sách bình luận gốc (đã lọc <span class="mono">hidden=false</span>), kèm reply lồng — mỗi comment gốc thêm 1 query reply riêng (N+1)</td></tr>
+          <tr><td><span class="m POST">POST</span></td><td class="path">/api/interactions/movies/{slug}/comments</td><td class="desc">Body <span class="mono">{content ≤1000}</span> — lọc từ ngữ trước khi lưu</td></tr>
+          <tr><td><span class="m DELETE">DEL</span></td><td class="path">.../comments/{id}</td><td class="desc"><b>Xoá cứng</b> — chủ comment hoặc ADMIN (<span class="mono">verifyAdminRole()</span>); không cascade xuống reply con</td></tr>
+          <tr><td><span class="m POST">POST</span></td><td class="path">.../comments/{id}/vote?isUpvote=true|false</td><td class="desc">Query param, không phải JSON — toggle bằng Set membership, hỗ trợ đổi phiếu chỉ trong 1 lần gọi</td></tr>
+          <tr><td><span class="m POST">POST</span></td><td class="path">.../comments/{id}/replies</td><td class="desc">Body <span class="mono">{content}</span> — <b>luôn gắn vào comment gốc</b> (reply của reply cũng bị "kéo" lên root, chỉ 1 tầng)</td></tr>
+          <tr><td><span class="m POST">POST</span></td><td class="path">.../comments/{id}/report</td><td class="desc">Body <span class="mono">{reason?}</span> tuỳ chọn — chặn report trùng bằng ràng buộc unique</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="tblwrap"><table>
+        <caption>Kiểm duyệt admin <span class="cap-note">— AdminCommentController · /api/admin/comments — yêu cầu ADMIN</span></caption>
+        <thead><tr><th>Method</th><th>Path</th><th>Mô tả</th></tr></thead>
+        <tbody>
+          <tr><td><span class="m GET">GET</span></td><td class="path">/api/admin/comments/reports</td><td class="desc">Chỉ liệt kê report đang <span class="mono">PENDING</span>, kèm nội dung comment + tên người báo cáo</td></tr>
+          <tr><td><span class="m PUT">PUT</span></td><td class="path">/api/admin/comments/{id}/hide · /{id}/unhide</td><td class="desc"><b>Soft-hide</b> (cờ <span class="mono">hidden</span>, khác xoá cứng) — tự resolve mọi report PENDING của comment đó (→ RESOLVED/DISMISSED) + ghi AuditLog</td></tr>
+        </tbody>
+      </table></div>
+
+      <ol class="flow">
+        <li>Viết bình luận → nội dung chạy qua <span class="fileref">filterProfanity()</span> (1 regex tĩnh trong code, thay từ nhạy cảm bằng <span class="mono">***</span>) trước khi lưu.</li>
+        <li>Reply luôn được gắn <span class="mono">parentId</span> = <b>id của comment gốc</b> (không lồng sâu hơn 1 cấp — cố ý, có comment giải thích ngay trong code).</li>
+        <li>Vote: gỡ khỏi cả 2 tập hợp trước, rồi thêm lại đúng 1 bên theo <span class="mono">isUpvote</span> → vừa chống vote đôi vừa cho phép đổi phiếu; <span class="mono">upvotes/downvotes</span> luôn tính lại = <span class="mono">size()</span> nên không bao giờ lệch.</li>
+        <li>Report chỉ tạo dòng <span class="mono">PENDING</span> — <b>không có ngưỡng tự động ẩn</b>; admin phải chủ động vào <span class="mono">/reports</span> rồi bấm hide.</li>
+        <li>Hide → comment biến mất khỏi API GET công khai (lọc <span class="mono">hidden=false</span>) nhưng vẫn còn nguyên trong DB; đồng thời mọi report PENDING liên quan tự chuyển RESOLVED.</li>
+      </ol>
+
+      <div class="qalist">
+        <div class="qa"><b>Vote lưu ở bảng nào?</b> — Không có bảng <span class="mono">CommentVote</span>. Hai tập <span class="mono">Set&lt;UUID&gt;</span> map bằng <span class="mono">@ElementCollection</span> sinh ra 2 bảng phụ <span class="mono">comment_upvoters</span>/<span class="mono">comment_downvoters</span>; việc 1 user không vote 2 lần dựa vào bản chất "tập hợp" (Set) chứ không phải ràng buộc UNIQUE ở DB.</div>
+        <div class="qa"><b>Reply có lồng nhiều tầng như Facebook không?</b> — Không, cố định 1 tầng: trả lời 1 reply sẽ tự động gắn lại vào comment gốc (<span class="mono">rootParentId</span>), và UI cũng chỉ hiện nút "Trả lời" ở comment gốc.</div>
+        <div class="qa"><b>Báo cáo nhiều lần thì comment có tự ẩn không?</b> — Không. Chỉ admin ẩn thủ công qua <span class="mono">/api/admin/comments/{id}/hide</span>; ràng buộc unique (comment, người báo cáo) chỉ chặn 1 người report trùng nhiều lần, không đếm tổng số report để tự động xử lý.</div>
+        <div class="qa warn"><b>Xoá bình luận gốc thì các reply đi đâu?</b> — Xoá là xoá cứng (<span class="mono">hard delete</span>), không cascade xuống reply — nếu bị hỏi xoáy, đây là một khoảng trống dữ liệu (orphaned replies) có thể nêu thẳng là "known limitation".</div>
+        <div class="qa"><b>Bộ lọc từ ngữ dùng công nghệ gì?</b> — Một regex tĩnh (<span class="mono">(?i)(dm|clgt|vl|đm|vcl|...)</span>) viết cứng trong <span class="fileref">CommentService</span>, không phải bảng DB hay thư viện ngoài; comment trong code tự ghi là giải pháp tạm, cần thay bằng bộ lọc ML khi lượng bình luận tăng.</div>
+      </div>
+    </article>
+  </section>
+
+  <footer class="foot">
+    <div><b style="color:var(--text)">LauPhim · Tài liệu demo</b> — Next.js · Spring Boot microservices · FastAPI LightGCN · Keycloak · Kafka · PostgreSQL · Redis · Prometheus/Grafana/Loki.</div>
+    <div class="mono" style="margin-top:6px;font-size:11.5px">Sinh tự động từ mã nguồn thực tế · Cập nhật cho buổi demo.</div>
+  </footer>
+
+</div>
+</body>
+</html>

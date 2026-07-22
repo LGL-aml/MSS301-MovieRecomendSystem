@@ -27,7 +27,7 @@ public class EditorialProgrammingService {
     private final MovieAdminService movieAdminService;
     private final AuditService auditService;
 
-    @Value("${app.home.hero.editorial-slots:2}")
+    @Value("${app.home.hero.editorial-slots:3}")
     private int heroEditorialSlots;
 
     @Transactional(readOnly = true)
@@ -96,6 +96,9 @@ public class EditorialProgrammingService {
         }
         if (request.position() > Math.max(heroEditorialSlots, 1)) {
             throw new IllegalArgumentException("Hero position exceeds the configured editorial slot count");
+        }
+        if (request.endAt() == null) {
+            throw new IllegalArgumentException("Hero placement requires an end time");
         }
         if (request.startAt() != null && request.endAt() != null && !request.endAt().isAfter(request.startAt())) {
             throw new IllegalArgumentException("Placement end must be after start");

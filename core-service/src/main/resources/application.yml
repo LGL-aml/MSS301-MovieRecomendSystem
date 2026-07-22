@@ -9,6 +9,10 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 10MB
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
 
   cloud:
     vault:
@@ -24,10 +28,22 @@ spring:
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8082/realms/lauphim-realm}
           jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8082/realms/lauphim-realm/protocol/openid-connect/certs}
 
+  mail:
+    host: ${SPRING_MAIL_HOST:smtp.gmail.com}
+    port: ${SPRING_MAIL_PORT:587}
+    username: ${SPRING_MAIL_USERNAME:tinntse181711@fpt.edu.vn}
+    password: ${SPRING_MAIL_PASSWORD:ihpe adfv jtmy avuz}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
   datasource:
     url: jdbc:postgresql://localhost:5432/moviedb
-    username: root
-    password: password
+    username: postgres
+    password: Kien321
   jpa:
     hibernate:
       ddl-auto: update
@@ -66,7 +82,7 @@ app:
     trending-timeout-ms: ${RECOMMENDATION_TRENDING_TIMEOUT_MS:800}
   home:
     hero:
-      editorial-slots: ${HOME_HERO_EDITORIAL_SLOTS:2}
+      editorial-slots: ${HOME_HERO_EDITORIAL_SLOTS:3}
     trending-window-days: ${HOME_TRENDING_WINDOW_DAYS:7}
   search:
     index-enabled: ${SEARCH_INDEX_ENABLED:true}
@@ -92,7 +108,8 @@ app:
       timeout-ms: ${METARANK_TIMEOUT_MS:350}
   subscription:
     free-episode-limit: 2
-    expiry-check-cron: "0 0 2 * * *"  
+    expiring-soon-days: ${SUBSCRIPTION_EXPIRING_SOON_DAYS:3}
+    expiry-check-cron: ${SUBSCRIPTION_EXPIRY_CHECK_CRON:*/10 * * * * *}
   sync:
     fixed-delay: ${API_SYNC_SCHEDULER_TICK_MS:60000}
     stuck-timeout-minutes: ${API_SYNC_STUCK_TIMEOUT_MINUTES:120}
@@ -110,13 +127,20 @@ app:
       url: ${VNPAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       return-url: ${VNPAY_RETURN_URL:http://localhost:3000/api/subscriptions/payment-callback}
     stripe:
-      secret-key: ${STRIPE_SECRET_KEY:}
-      publishable-key: ${STRIPE_PUBLISHABLE_KEY:}
+      secret-key: ${STRIPE_SECRET_KEY:sk_test_51TuSj4PFEBAKdTmxpTuc4uHxcOJ1VoVCfZxoKiG6EohuPbbGtJ4f6XsCeW7ZqCPuvv3b5o6kUAQjG53hM3aVVypi00rpHbT1fu}
+      publishable-key: ${STRIPE_PUBLISHABLE_KEY:sk_test_51TuSj4PFEBAKdTmxpTuc4uHxcOJ1VoVCfZxoKiG6EohuPbbGtJ4f6XsCeW7ZqCPuvv3b5o6kUAQjG53hM3aVVypi00rpHbT1fu}
       return-url: ${STRIPE_RETURN_URL:http://localhost:3000/api/subscriptions/payment-callback}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+
   stream:
     base-url: ${STREAM_BASE_URL:http://localhost:8080/api/stream}
     allowed-origins: ${STREAM_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081,http://localhost:63342}
+  media:
+    cloudinary:
+      cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+      api-key: ${CLOUDINARY_API_KEY:}
+      api-secret: ${CLOUDINARY_API_SECRET:}
+      folder-prefix: ${CLOUDINARY_FOLDER_PREFIX:lauphim/catalog}
 
 jwt:
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
