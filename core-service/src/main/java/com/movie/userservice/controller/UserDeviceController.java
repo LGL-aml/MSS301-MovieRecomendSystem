@@ -41,6 +41,16 @@ public class UserDeviceController {
                 "Device registered"));
     }
 
+    @PostMapping("/replace")
+    @Operation(summary = "Replace the least-recently-active device when the account is at its quota")
+    public ResponseEntity<ApiResponse<UserDeviceResponse>> replace(
+            @Valid @RequestBody DeviceRegisterRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponse.success(
+                deviceService.replaceOldest(request, clientUserAgent(httpRequest), clientIp(httpRequest)),
+                "Device replaced"));
+    }
+
     @PostMapping("/heartbeat")
     @Operation(summary = "Heartbeat; returns active=false when the device has been revoked")
     public ResponseEntity<ApiResponse<Map<String, Boolean>>> heartbeat(@RequestParam String deviceId) {
@@ -49,7 +59,7 @@ public class UserDeviceController {
     }
 
     @GetMapping
-    @Operation(summary = "List active devices plus the account's tier-based device quota")
+    @Operation(summary = "List active devices, recent login history, and the account's device quota")
     public ResponseEntity<ApiResponse<DeviceListResponse>> list(
             @RequestParam(required = false) String currentDeviceId) {
         return ResponseEntity.ok(ApiResponse.success(deviceService.list(currentDeviceId), "Success"));
@@ -62,8 +72,16 @@ public class UserDeviceController {
         return ResponseEntity.ok(ApiResponse.success(null, "Device revoked"));
     }
 
+    @PostMapping("/revoke-others")
+    @Operation(summary = "Revoke every active device except the calling browser")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> revokeOthers(@RequestParam String deviceId) {
+        long revokedCount = deviceService.revokeOthers(deviceId);
+        return ResponseEntity.ok(ApiResponse.success(
+                Map.of("revoked_count", revokedCount), "Other devices revoked"));
+    }
+
     @DeleteMapping
-    @Operation(summary = "Unregister the calling device (normal sign-out)")
+    @Operation(summary = "Sign out the calling device and retain it in recent login history")
     public ResponseEntity<ApiResponse<Void>> unregister(@RequestParam String deviceId) {
         deviceService.unregister(deviceId);
         return ResponseEntity.ok(ApiResponse.success(null, "Device unregistered"));

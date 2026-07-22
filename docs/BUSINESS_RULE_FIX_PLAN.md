@@ -228,3 +228,24 @@ Phần còn lại cần một wave riêng vì đòi hỏi schema/hạ tầng ho�
 - `BR-014`: Kafka transactional outbox, retry/DLQ và reconciliation chưa được bổ sung.
 - Session stream đã cấp vẫn có hiệu lực tối đa theo TTL hiện tại; revoke được enforce ở lần xin token tiếp theo, đúng phạm vi MVP đã chốt.
 - Cần integration test với PostgreSQL/Keycloak/Kafka thật cho callback đồng thời, ban user, quota device và sync diff.
+
+### Bổ sung rule đăng nhập thiết bị
+
+- IP không phải định danh thiết bị: nhiều thiết bị có thể chung NAT/Wi-Fi và một thiết bị có thể đổi IP. IP chỉ được lưu làm metadata bảo mật gần nhất.
+- Định danh quota dùng `(accountId, deviceId)`; phiên sử dụng hiện tại còn được ràng buộc với Keycloak `sid/session_state` để token refresh của phiên đã bị revoke không thể quay lại.
+- Gói Free có một slot. Login trên thiết bị B khi A đang active nhận `409` và không tự động đá A.
+- Người dùng phải chọn rõ: giữ A và logout B, tự quản lý danh sách, hoặc “đăng xuất thiết bị cũ và dùng thiết bị này”.
+- Thao tác replace khóa theo account, revoke thiết bị active cũ nhất và activate B trong cùng transaction. A thất bại ở heartbeat/stream-token tiếp theo.
+- Đổi IP trên cùng device/session chỉ cập nhật audit metadata, không tiêu thụ thêm slot. Hai device cùng IP vẫn là hai thiết bị.
+- Trang quản lý hiển thị riêng thiết bị đang hoạt động và tối đa 20 thiết bị đã đăng xuất gần nhất; bao gồm tên trình duyệt/thiết bị, IP gần nhất, lần đầu và lần hoạt động cuối.
+- Người dùng có thể revoke từng thiết bị hoặc đăng xuất tất cả thiết bị khác. Thao tác hàng loạt giữ nguyên browser hiện tại và khóa theo account để tránh race condition.
+- Đăng xuất thông thường chuyển thiết bị sang trạng thái revoked thay vì xóa record, nhờ đó vẫn giữ được lịch sử bảo mật và không chiếm quota.
+
+### Luồng admin quản lý thiết bị
+
+- `/dashboard/users` hiển thị số thiết bị đang hoạt động/quota theo từng tài khoản; chi tiết user có tab `Thiết bị & bảo mật` thay vì tạo một dashboard session toàn hệ thống ở scope hiện tại.
+- Admin xem được phiên active và tối đa 20 thiết bị đã đăng xuất gần nhất, gồm tên thiết bị, lần hoạt động cuối và IP audit gần nhất.
+- Thu hồi một thiết bị hoặc toàn bộ thiết bị bắt buộc nhập lý do. Core Service revoke `user_devices`, Identity Service revoke Keycloak session tương ứng và kết quả đồng bộ được trả về UI.
+- Nếu Identity Service tạm lỗi, thiết bị vẫn bị chặn tại LauPhim; UI cảnh báo Keycloak chưa đồng bộ để vận hành kiểm tra lại.
+- Mọi thao tác admin ghi append-only audit với actor admin, target account/device, lý do, số phiên và trạng thái đồng bộ identity.
+- API admin nằm dưới `/api/users/admin/**`, được API Gateway và Core Service giới hạn role `ADMIN`; Core không giữ Keycloak admin credential mà chuyển thao tác session sang Identity Service.
