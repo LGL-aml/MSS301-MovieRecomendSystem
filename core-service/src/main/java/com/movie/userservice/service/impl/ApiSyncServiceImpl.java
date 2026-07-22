@@ -4,6 +4,9 @@ import com.movie.userservice.client.KkPhimApiClient;
 import com.movie.userservice.client.dto.*;
 import com.movie.userservice.entity.*;
 import com.movie.userservice.enums.NotificationType;
+import com.movie.userservice.enums.ContentLifecycleStatus;
+import com.movie.userservice.enums.MovieSyncStatus;
+import com.movie.userservice.enums.SyncItemOutcome;
 import com.movie.userservice.enums.SyncStatus;
 import com.movie.userservice.repository.*;
 import com.movie.userservice.service.ApiSyncService;
@@ -13,6 +16,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -25,6 +31,7 @@ public class ApiSyncServiceImpl implements ApiSyncService {
     private final ApiSyncRunRepository syncRunRepository;
     private final ApiSourceRepository apiSourceRepository;
     private final ApiSyncErrorRepository syncErrorRepository;
+    private final ApiSyncItemResultRepository syncItemResultRepository;
     private final SourceMovieMappingRepository mappingRepository;
     private final MovieRepository movieRepository;
     private final MovieCategoryRepository categoryRepository;
@@ -33,9 +40,10 @@ public class ApiSyncServiceImpl implements ApiSyncService {
     private final WatchlistRepository watchlistRepository;
     private final NotificationService notificationService;
     private final KkPhimApiClient apiClient;
+    private final MeterRegistry meterRegistry;
 
     @Override
-    @Async
+    @Async("apiSyncExecutor")
     public void executeSyncAsync(UUID syncRunId, Boolean fetchDetails) {
         log.info("Starting sync run: {}", syncRunId);
         ApiSyncRun run = syncRunRepository.findById(syncRunId).orElse(null);
@@ -49,6 +57,7 @@ public class ApiSyncServiceImpl implements ApiSyncService {
             syncRunRepository.save(run);
             return;
         }
+        Timer.Sample durationSample = Timer.start(meterRegistry);
 
         run.setStatus(SyncStatus.RUNNING);
         run.setStartedAt(LocalDateTime.now());
@@ -64,6 +73,14 @@ public class ApiSyncServiceImpl implements ApiSyncService {
                 : new ArrayList<>();
 
             while (currentPage <= endPage && hasMore) {
+                SyncStatus persistedStatus = syncRunRepository.findById(syncRunId)
+                        .map(ApiSyncRun::getStatus)
+                        .orElse(SyncStatus.CANCELLED);
+                if (persistedStatus == SyncStatus.CANCELLED) {
+                    run.setStatus(SyncStatus.CANCELLED);
+                    run.setErrorSummary("Cancelled by administrator");
+                    break;
+                }
                 log.info("Syncing page {} for source {}", currentPage, source.getCode());
                 run.setCurrentPage(currentPage);
                 syncRunRepository.save(run);
@@ -102,12 +119,15 @@ public class ApiSyncServiceImpl implements ApiSyncService {
                     hasMore = false;
                 }
                 currentPage++;
+                syncRunRepository.save(run);
             }
 
-            source.setLastSuccessfulSyncAt(LocalDateTime.now());
-            apiSourceRepository.save(source);
-            
-            run.setStatus(run.getItemsFailed() > 0 ? SyncStatus.PARTIAL_SUCCESS : SyncStatus.SUCCESS);
+            if (run.getStatus() != SyncStatus.CANCELLED) {
+                source.setLastSuccessfulSyncAt(LocalDateTime.now());
+                source.setLastErrorMessage(null);
+                apiSourceRepository.save(source);
+                run.setStatus(run.getItemsFailed() > 0 ? SyncStatus.PARTIAL_SUCCESS : SyncStatus.SUCCESS);
+            }
             
         } catch (Exception e) {
             log.error("Fatal error in sync run {}", syncRunId, e);
@@ -118,8 +138,25 @@ public class ApiSyncServiceImpl implements ApiSyncService {
             source.setLastErrorMessage(e.getMessage());
             apiSourceRepository.save(source);
         } finally {
-            run.setFinishedAt(LocalDateTime.now());
+            if (run.getFinishedAt() == null) {
+                run.setFinishedAt(LocalDateTime.now());
+            }
             syncRunRepository.save(run);
+            durationSample.stop(Timer.builder("lauphim.api.sync.duration")
+                    .description("End-to-end API source sync duration")
+                    .tag("source", source == null ? "unknown" : source.getCode())
+                    .tag("status", run.getStatus() == null ? "UNKNOWN" : run.getStatus().name())
+                    .register(meterRegistry));
+            Counter.builder("lauphim.api.sync.items")
+                    .tag("source", source == null ? "unknown" : source.getCode())
+                    .tag("outcome", "processed")
+                    .register(meterRegistry)
+                    .increment(run.getItemsProcessed() == null ? 0 : run.getItemsProcessed());
+            Counter.builder("lauphim.api.sync.items")
+                    .tag("source", source == null ? "unknown" : source.getCode())
+                    .tag("outcome", "failed")
+                    .register(meterRegistry)
+                    .increment(run.getItemsFailed() == null ? 0 : run.getItemsFailed());
             log.info("Finished sync run: {}. Status: {}", syncRunId, run.getStatus());
         }
     }
@@ -154,7 +191,13 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         String slug = item.getSlug();
         String externalId = item.getId();
         
-        Optional<SourceMovieMapping> mappingOpt = mappingRepository.findBySourceIdAndExternalId(source.getId(), externalId);
+        // KKPhim may change or omit its external id while retaining the same slug. The
+        // database treats both identifiers as unique, so fall back to the slug before
+        // creating a mapping. Without this lookup a re-sync attempts a second insert
+        // for an existing (source_id, source_slug) pair.
+        Optional<SourceMovieMapping> mappingOpt = mappingRepository
+                .findBySourceIdAndExternalId(source.getId(), externalId)
+                .or(() -> mappingRepository.findBySourceIdAndSourceSlug(source.getId(), slug));
         
         String newHash = item.getModified() != null ? item.getModified().getTime() : "";
         if (mappingOpt.isPresent()) {
@@ -220,6 +263,13 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         movie.setPopularityScore(isNew ? 0 : movie.getPopularityScore());
         movie.setReleaseRank(isNew ? 0 : movie.getReleaseRank());
         movie.setExternalId(externalId);
+        movie.setSyncStatus(MovieSyncStatus.HEALTHY);
+        movie.setLastSyncAt(LocalDateTime.now());
+        movie.setLastSyncError(null);
+        if (isNew) {
+            movie.setVisible(false);
+            movie.setLifecycleStatus(ContentLifecycleStatus.DRAFT);
+        }
         
         if (detail.getTmdb() != null) {
             movie.setTmdbType(detail.getTmdb().getType());
@@ -333,8 +383,10 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         
         if (isNew) {
             run.setItemsCreated(run.getItemsCreated() + 1);
+            saveSyncItemResult(run, source, movie, externalId, SyncItemOutcome.CREATED);
         } else {
             run.setItemsUpdated(run.getItemsUpdated() + 1);
+            saveSyncItemResult(run, source, movie, externalId, SyncItemOutcome.UPDATED);
             if (newLogicalEpisodes) {
                 notifyWatchlistFollowers(movie);
             }
@@ -410,5 +462,24 @@ public class ApiSyncServiceImpl implements ApiSyncService {
         error.setPageNumber(page);
         error.setErrorMessage(msg);
         syncErrorRepository.save(error);
+    }
+
+    private void saveSyncItemResult(ApiSyncRun run, ApiSource source, Movie movie,
+                                    String externalId, SyncItemOutcome outcome) {
+        // A direct single-movie refresh uses an in-memory run and is not part of an admin sync history.
+        if (run.getId() == null) {
+            return;
+        }
+        ApiSyncItemResult result = ApiSyncItemResult.builder()
+                .syncRunId(run.getId())
+                .sourceId(source.getId())
+                .movieId(movie.getId())
+                .externalId(externalId)
+                .movieSlug(movie.getSlug())
+                .movieName(movie.getDisplayTitle())
+                .outcome(outcome)
+                .pageNumber(run.getCurrentPage())
+                .build();
+        syncItemResultRepository.save(result);
     }
 }

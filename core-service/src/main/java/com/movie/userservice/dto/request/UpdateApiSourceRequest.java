@@ -15,6 +15,8 @@ public class UpdateApiSourceRequest {
     private Integer retryDelayMs;
     private Integer rateLimitPerSecond;
     private String cronExpression;
+    private String scheduleZoneId;
+    private Integer incrementalPageLimit;
     private Integer defaultPageSize;
     private String excludedCategorySlugs;
 }
