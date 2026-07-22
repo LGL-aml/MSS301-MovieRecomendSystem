@@ -63,7 +63,7 @@ public class SecurityConfig {
                                                                 "/api/recommendations/similar")
                                                 .permitAll()
                                                 // Ads: serving + tracking are public (ad-free enforced in-service)
-                                                .pathMatchers("/api/ads/**").permitAll()
+                                                .pathMatchers("/api/ads/**", "/api/banners/**").permitAll()
                                                 // WebSocket handshake: JWT is validated by core-service
                                                 // via the token query param (WS API cannot set headers)
                                                 .pathMatchers("/ws/**").permitAll()
