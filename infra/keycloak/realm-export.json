@@ -78,11 +78,14 @@
         "http://localhost:3000/api/auth/callback/keycloak",
         "http://localhost:3000/*",
         "http://localhost:3001/api/auth/callback/keycloak",
-        "http://localhost:3001/*"
+        "http://localhost:3001/*",
+        "https://*.asse.devtunnels.ms/api/auth/callback/keycloak",
+        "https://*.asse.devtunnels.ms/*"
       ],
       "webOrigins": [
         "http://localhost:3000",
-        "http://localhost:3001"
+        "http://localhost:3001",
+        "https://*.asse.devtunnels.ms"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256"
