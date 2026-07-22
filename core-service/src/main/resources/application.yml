@@ -88,6 +88,13 @@ app:
   subscription:
     free-episode-limit: 2
     expiry-check-cron: "0 0 2 * * *"  
+  sync:
+    fixed-delay: ${API_SYNC_SCHEDULER_TICK_MS:60000}
+    stuck-timeout-minutes: ${API_SYNC_STUCK_TIMEOUT_MINUTES:120}
+    scheduler-pool-size: ${API_SYNC_SCHEDULER_POOL_SIZE:2}
+    executor:
+      pool-size: ${API_SYNC_EXECUTOR_POOL_SIZE:2}
+      queue-capacity: ${API_SYNC_EXECUTOR_QUEUE_CAPACITY:20}
   payment:
     # The server owns gateway selection. Clients cannot request MOCK/another provider.
     provider: ${PAYMENT_PROVIDER:STRIPE}

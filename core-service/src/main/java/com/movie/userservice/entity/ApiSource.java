@@ -64,6 +64,14 @@ public class ApiSource {
     @Column(name = "cron_expression", length = 100)
     private String cronExpression;
 
+    @Column(name = "schedule_zone_id", length = 80)
+    @Builder.Default
+    private String scheduleZoneId = "Asia/Ho_Chi_Minh";
+
+    @Column(name = "incremental_page_limit")
+    @Builder.Default
+    private Integer incrementalPageLimit = 5;
+
     @Column(name = "default_page_size")
     @Builder.Default
     private Integer defaultPageSize = 20;

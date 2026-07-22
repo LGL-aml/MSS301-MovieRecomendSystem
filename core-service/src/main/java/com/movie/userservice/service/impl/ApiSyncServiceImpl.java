@@ -13,6 +13,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -33,9 +36,10 @@ public class ApiSyncServiceImpl implements ApiSyncService {
     private final WatchlistRepository watchlistRepository;
     private final NotificationService notificationService;
     private final KkPhimApiClient apiClient;
+    private final MeterRegistry meterRegistry;
 
     @Override
-    @Async
+    @Async("apiSyncExecutor")
     public void executeSyncAsync(UUID syncRunId, Boolean fetchDetails) {
         log.info("Starting sync run: {}", syncRunId);
         ApiSyncRun run = syncRunRepository.findById(syncRunId).orElse(null);
@@ -49,6 +53,7 @@ public class ApiSyncServiceImpl implements ApiSyncService {
             syncRunRepository.save(run);
             return;
         }
+        Timer.Sample durationSample = Timer.start(meterRegistry);
 
         run.setStatus(SyncStatus.RUNNING);
         run.setStartedAt(LocalDateTime.now());
@@ -64,6 +69,14 @@ public class ApiSyncServiceImpl implements ApiSyncService {
                 : new ArrayList<>();
 
             while (currentPage <= endPage && hasMore) {
+                SyncStatus persistedStatus = syncRunRepository.findById(syncRunId)
+                        .map(ApiSyncRun::getStatus)
+                        .orElse(SyncStatus.CANCELLED);
+                if (persistedStatus == SyncStatus.CANCELLED) {
+                    run.setStatus(SyncStatus.CANCELLED);
+                    run.setErrorSummary("Cancelled by administrator");
+                    break;
+                }
                 log.info("Syncing page {} for source {}", currentPage, source.getCode());
                 run.setCurrentPage(currentPage);
                 syncRunRepository.save(run);
@@ -102,12 +115,15 @@ public class ApiSyncServiceImpl implements ApiSyncService {
                     hasMore = false;
                 }
                 currentPage++;
+                syncRunRepository.save(run);
             }
 
-            source.setLastSuccessfulSyncAt(LocalDateTime.now());
-            apiSourceRepository.save(source);
-            
-            run.setStatus(run.getItemsFailed() > 0 ? SyncStatus.PARTIAL_SUCCESS : SyncStatus.SUCCESS);
+            if (run.getStatus() != SyncStatus.CANCELLED) {
+                source.setLastSuccessfulSyncAt(LocalDateTime.now());
+                source.setLastErrorMessage(null);
+                apiSourceRepository.save(source);
+                run.setStatus(run.getItemsFailed() > 0 ? SyncStatus.PARTIAL_SUCCESS : SyncStatus.SUCCESS);
+            }
             
         } catch (Exception e) {
             log.error("Fatal error in sync run {}", syncRunId, e);
@@ -118,8 +134,25 @@ public class ApiSyncServiceImpl implements ApiSyncService {
             source.setLastErrorMessage(e.getMessage());
             apiSourceRepository.save(source);
         } finally {
-            run.setFinishedAt(LocalDateTime.now());
+            if (run.getFinishedAt() == null) {
+                run.setFinishedAt(LocalDateTime.now());
+            }
             syncRunRepository.save(run);
+            durationSample.stop(Timer.builder("lauphim.api.sync.duration")
+                    .description("End-to-end API source sync duration")
+                    .tag("source", source == null ? "unknown" : source.getCode())
+                    .tag("status", run.getStatus() == null ? "UNKNOWN" : run.getStatus().name())
+                    .register(meterRegistry));
+            Counter.builder("lauphim.api.sync.items")
+                    .tag("source", source == null ? "unknown" : source.getCode())
+                    .tag("outcome", "processed")
+                    .register(meterRegistry)
+                    .increment(run.getItemsProcessed() == null ? 0 : run.getItemsProcessed());
+            Counter.builder("lauphim.api.sync.items")
+                    .tag("source", source == null ? "unknown" : source.getCode())
+                    .tag("outcome", "failed")
+                    .register(meterRegistry)
+                    .increment(run.getItemsFailed() == null ? 0 : run.getItemsFailed());
             log.info("Finished sync run: {}. Status: {}", syncRunId, run.getStatus());
         }
     }
