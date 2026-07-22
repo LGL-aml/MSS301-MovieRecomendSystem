@@ -105,8 +105,8 @@ app:
       url: ${VNPAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       return-url: ${VNPAY_RETURN_URL:http://localhost:3000/api/subscriptions/payment-callback}
     stripe:
-      secret-key: ${STRIPE_SECRET_KEY:}
-      publishable-key: ${STRIPE_PUBLISHABLE_KEY:}
+      secret-key: ${STRIPE_SECRET_KEY:sk_test_51TuSj4PFEBAKdTmxpTuc4uHxcOJ1VoVCfZxoKiG6EohuPbbGtJ4f6XsCeW7ZqCPuvv3b5o6kUAQjG53hM3aVVypi00rpHbT1fu}
+      publishable-key: ${STRIPE_PUBLISHABLE_KEY:sk_test_51TuSj4PFEBAKdTmxpTuc4uHxcOJ1VoVCfZxoKiG6EohuPbbGtJ4f6XsCeW7ZqCPuvv3b5o6kUAQjG53hM3aVVypi00rpHbT1fu}
       return-url: ${STRIPE_RETURN_URL:http://localhost:3000/api/subscriptions/payment-callback}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
   stream:
