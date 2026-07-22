@@ -42,6 +42,30 @@ public class Episode {
     @Column(name = "source_m3u8_link", columnDefinition = "TEXT")
     private String sourceM3u8Link;
 
+    @Column(name = "media_provider", length = 50)
+    private String mediaProvider;
+
+    @Column(name = "provider_public_id", length = 500)
+    private String providerPublicId;
+
+    @Column(name = "provider_version")
+    private Long providerVersion;
+
+    @Column(name = "source_width")
+    private Integer sourceWidth;
+
+    @Column(name = "source_height")
+    private Integer sourceHeight;
+
+    @Column(name = "source_duration_seconds")
+    private Double sourceDurationSeconds;
+
+    @Column(name = "source_bytes")
+    private Long sourceBytes;
+
+    @Column(name = "delivery_max_height")
+    private Integer deliveryMaxHeight;
+
     @Column(name = "sort_order")
     private Integer sortOrder;
 

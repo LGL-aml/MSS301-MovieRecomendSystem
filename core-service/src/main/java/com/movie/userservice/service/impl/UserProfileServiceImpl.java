@@ -5,7 +5,6 @@ import com.movie.userservice.dto.request.CreateUserProfileRequest;
 import com.movie.userservice.dto.request.UpdateUserProfileRequest;
 import com.movie.userservice.dto.request.UpdateUserStatusRequest;
 import com.movie.userservice.dto.response.AdminUserStatsResponse;
-import com.movie.userservice.dto.response.UserStatusCountProjection;
 import com.movie.userservice.dto.response.UserProfileResponse;
 import com.movie.userservice.entity.UserProfile;
 import com.movie.userservice.enums.Gender;
@@ -21,8 +20,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -118,16 +115,11 @@ public class UserProfileServiceImpl implements UserProfileService {
 
     @Override
     public AdminUserStatsResponse getAdminStats() {
-        Map<UserStatus, Long> countsByStatus = new EnumMap<>(UserStatus.class);
-        for (UserStatusCountProjection row : userProfileRepository.countGroupedByStatus()) {
-            countsByStatus.put(row.getStatus(), row.getCount());
-        }
-
         return AdminUserStatsResponse.builder()
                 .total(userProfileRepository.count())
-                .active(countsByStatus.getOrDefault(UserStatus.ACTIVE, 0L))
-                .inactive(countsByStatus.getOrDefault(UserStatus.INACTIVE, 0L))
-                .banned(countsByStatus.getOrDefault(UserStatus.BANNED, 0L))
+                .active(userProfileRepository.countByStatus(UserStatus.ACTIVE))
+                .inactive(userProfileRepository.countByStatus(UserStatus.INACTIVE))
+                .banned(userProfileRepository.countByStatus(UserStatus.BANNED))
                 .build();
     }
 

@@ -6,6 +6,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.Valid;
+
+import com.movie.userservice.enums.PremiumType;
 
 import java.util.List;
 
@@ -47,6 +50,9 @@ public record UpsertMovieRequest(
         @Size(max = 50)
         String lang,
 
+        String actor,
+        String director,
+
         @Size(max = 50)
         String tmdbType,
 
@@ -63,6 +69,14 @@ public record UpsertMovieRequest(
         List<String> categorySlugs,
 
         @NotEmpty
-        List<String> countrySlugs
+        List<String> countrySlugs,
+
+        PremiumType premiumType,
+
+        @Min(0)
+        Integer freeEpisodeLimit,
+
+        @Valid
+        List<AdminEpisodeCreateRequest> episodes
 ) {
 }
