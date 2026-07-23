@@ -30,6 +30,7 @@ public record CatalogMovieResponse(
         @JsonProperty("premium_type") String premiumType,
         @JsonProperty("free_episode_limit") Integer freeEpisodeLimit,
         @JsonProperty("requires_subscription") boolean requiresSubscription,
-        @JsonProperty("user_has_access") Boolean userHasAccess
+        @JsonProperty("user_has_access") Boolean userHasAccess,
+        @JsonProperty("related_movie_slug") String relatedMovieSlug
 ) {
 }
