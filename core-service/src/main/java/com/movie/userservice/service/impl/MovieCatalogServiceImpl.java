@@ -771,7 +771,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                 premiumType,
                 freeEpisodeLimit,
                 requiresSubscription,
-                userHasAccess
+                userHasAccess,
+                movie.getRelatedMovieSlug()
         );
     }
 

@@ -14,4 +14,6 @@ public class DashboardStatsResponse {
     private long syncToday;
     private long syncErrors;
     private String apiHealth;
+    private long totalUsers;
+    private java.util.List<RecentActivityDto> recentActivities;
 }

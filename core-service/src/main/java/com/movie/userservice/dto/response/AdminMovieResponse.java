@@ -58,6 +58,7 @@ public record AdminMovieResponse(
         long activeEpisodeCount,
         long playableEpisodeCount,
         boolean readyToPublish,
-        List<String> readinessIssues
+        List<String> readinessIssues,
+        String relatedMovieSlug
 ) {
 }
