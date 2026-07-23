@@ -562,6 +562,7 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         if (request.freeEpisodeLimit() != null) {
             movie.setFreeEpisodeLimit(request.freeEpisodeLimit());
         }
+        movie.setRelatedMovieSlug(normalizeNullable(request.relatedMovieSlug()));
     }
 
     private void saveNewEpisodes(Movie movie, List<AdminEpisodeCreateRequest> requests) {
@@ -937,7 +938,8 @@ public class MovieAdminServiceImpl implements MovieAdminService {
                 readiness.activeEpisodeCount(),
                 readiness.playableEpisodeCount(),
                 readiness.ready(),
-                readiness.blockingIssues()
+                readiness.blockingIssues(),
+                movie.getRelatedMovieSlug()
         );
     }
 

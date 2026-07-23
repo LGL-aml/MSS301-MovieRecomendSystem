@@ -213,6 +213,9 @@ public class Movie {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @Column(name = "related_movie_slug", length = 200)
+    private String relatedMovieSlug;
+
     // Helper methods for display
     public String getDisplayTitle() {
         return (localTitle != null && !localTitle.isBlank()) ? localTitle : name;
