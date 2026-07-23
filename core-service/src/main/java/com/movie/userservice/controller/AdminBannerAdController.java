@@ -40,6 +40,7 @@ public class AdminBannerAdController {
             @RequestParam("file") MultipartFile file,
             @RequestParam("targetUrl") String targetUrl,
             @RequestParam(value = "isActive", defaultValue = "true") boolean isActive,
+            @RequestParam(value = "position", required = false, defaultValue = "HORIZONTAL") String position,
             @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
             @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
         
@@ -49,6 +50,7 @@ public class AdminBannerAdController {
                     .imageUrl(imageUrl)
                     .targetUrl(targetUrl)
                     .isActive(isActive)
+                    .position(position)
                     .startDate(startDate)
                     .endDate(endDate)
                     .build();
@@ -65,6 +67,7 @@ public class AdminBannerAdController {
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "targetUrl", required = false) String targetUrl,
             @RequestParam(value = "isActive", required = false) Boolean isActive,
+            @RequestParam(value = "position", required = false) String position,
             @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
             @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
         
@@ -79,6 +82,9 @@ public class AdminBannerAdController {
                 }
                 if (isActive != null) {
                     existing.setActive(isActive);
+                }
+                if (position != null) {
+                    existing.setPosition(position);
                 }
                 if (startDate != null) {
                     existing.setStartDate(startDate);
