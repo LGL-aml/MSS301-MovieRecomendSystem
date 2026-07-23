@@ -14,6 +14,7 @@ import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
 import com.movie.userservice.service.NotificationService;
 import com.movie.userservice.service.UserDeviceService;
+import com.movie.userservice.util.DeviceClassifier;
 import com.movie.userservice.util.JwtUserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -85,11 +86,7 @@ public class UserDeviceServiceImpl implements UserDeviceService {
                 device.setRevokedAt(null);
                 notifyNewDevice(accountId, request.deviceName());
             }
-            device.setDeviceName(request.deviceName());
-            device.setUserAgent(userAgent);
-            device.setIpAddress(ipAddress);
-            device.setAuthSessionId(currentAuthSessionId());
-            device.setLastActiveAt(LocalDateTime.now());
+            applyClassification(device, request, userAgent, ipAddress);
             return toResponse(deviceRepository.save(device), request.deviceId());
         }
 
@@ -98,15 +95,14 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         UserDevice device = UserDevice.builder()
                 .accountId(accountId)
                 .deviceId(request.deviceId())
-                .deviceName(request.deviceName())
-                .userAgent(userAgent)
-                .ipAddress(ipAddress)
                 .authSessionId(currentAuthSessionId())
                 .lastActiveAt(LocalDateTime.now())
                 .build();
+        applyClassification(device, request, userAgent, ipAddress);
         UserDevice saved = deviceRepository.save(device);
-        log.info("Registered new device {} for account {}", request.deviceId(), accountId);
-        notifyNewDevice(accountId, request.deviceName());
+        log.info("Registered new device {} ({}/{}) for account {}",
+                request.deviceId(), saved.getDeviceType(), saved.getPlatform(), accountId);
+        notifyNewDevice(accountId, saved.getDeviceName());
         return toResponse(saved, request.deviceId());
     }
 
@@ -339,12 +335,35 @@ public class UserDeviceServiceImpl implements UserDeviceService {
             DeviceRegisterRequest request,
             String userAgent,
             String ipAddress) {
-        device.setDeviceName(request.deviceName());
+        applyClassification(device, request, userAgent, ipAddress);
+        return toResponse(deviceRepository.save(device), request.deviceId());
+    }
+
+    /**
+     * Persist UA-derived type/platform/browser. Client hints fill UNKNOWN only.
+     * Prefer a non-blank client display name; otherwise use the classifier label.
+     */
+    private void applyClassification(
+            UserDevice device,
+            DeviceRegisterRequest request,
+            String userAgent,
+            String ipAddress) {
+        DeviceClassifier.Classification classified = DeviceClassifier.classify(
+                userAgent,
+                request.deviceType(),
+                request.platform(),
+                request.browser());
+        String displayName = request.deviceName() != null && !request.deviceName().isBlank()
+                ? request.deviceName().trim()
+                : classified.displayName();
+        device.setDeviceName(displayName);
+        device.setDeviceType(classified.deviceType());
+        device.setPlatform(classified.platform());
+        device.setBrowser(classified.browser());
         device.setUserAgent(userAgent);
         device.setIpAddress(ipAddress);
         device.setAuthSessionId(currentAuthSessionId());
         device.setLastActiveAt(LocalDateTime.now());
-        return toResponse(deviceRepository.save(device), request.deviceId());
     }
 
     /**
@@ -410,10 +429,29 @@ public class UserDeviceServiceImpl implements UserDeviceService {
     }
 
     private UserDeviceResponse toResponse(UserDevice device, String currentDeviceId) {
+        var type = device.getDeviceType();
+        var platform = device.getPlatform();
+        var browser = device.getBrowser();
+        // Backfill classification for rows created before device_type/platform columns existed.
+        if (type == null || platform == null) {
+            var classified = DeviceClassifier.classify(device.getUserAgent());
+            if (type == null) {
+                type = classified.deviceType();
+            }
+            if (platform == null) {
+                platform = classified.platform();
+            }
+            if (browser == null || browser.isBlank()) {
+                browser = classified.browser();
+            }
+        }
         return new UserDeviceResponse(
                 device.getId(),
                 device.getDeviceId(),
                 device.getDeviceName(),
+                type,
+                platform,
+                browser,
                 device.getUserAgent(),
                 device.getIpAddress(),
                 !device.isRevoked() && device.getDeviceId().equals(currentDeviceId),

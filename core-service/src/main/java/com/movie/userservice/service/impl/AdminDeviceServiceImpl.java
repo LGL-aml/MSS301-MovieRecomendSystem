@@ -14,6 +14,7 @@ import com.movie.userservice.service.AdminDeviceService;
 import com.movie.userservice.service.AuditService;
 import com.movie.userservice.service.UserDeviceService;
 import com.movie.userservice.util.JwtUserContext;
+import com.movie.userservice.util.DeviceClassifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -137,10 +138,28 @@ public class AdminDeviceServiceImpl implements AdminDeviceService {
     }
 
     private UserDeviceResponse toResponse(UserDevice device) {
+        var type = device.getDeviceType();
+        var platform = device.getPlatform();
+        var browser = device.getBrowser();
+        if (type == null || platform == null) {
+            var classified = DeviceClassifier.classify(device.getUserAgent());
+            if (type == null) {
+                type = classified.deviceType();
+            }
+            if (platform == null) {
+                platform = classified.platform();
+            }
+            if (browser == null || browser.isBlank()) {
+                browser = classified.browser();
+            }
+        }
         return new UserDeviceResponse(
                 device.getId(),
                 device.getDeviceId(),
                 device.getDeviceName(),
+                type,
+                platform,
+                browser,
                 device.getUserAgent(),
                 device.getIpAddress(),
                 false,
