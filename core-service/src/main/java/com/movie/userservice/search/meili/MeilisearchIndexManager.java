@@ -42,9 +42,11 @@ public class MeilisearchIndexManager implements ApplicationRunner {
             installTransactionalOutbox();
             long expectedDocuments = movieRepository.count();
             if (client.isIndexReady(expectedDocuments)) {
+                client.ensureIndexAndSettings();
                 ready.set(true);
                 log.info("Reusing ready Meilisearch movie index with {} documents", expectedDocuments);
             } else {
+                // Rebuild when the document schema, count, or semantic coverage changed.
                 rebuildFromPostgres();
             }
         } catch (RuntimeException exception) {

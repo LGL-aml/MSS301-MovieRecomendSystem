@@ -15,9 +15,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/interactions/search-history")
@@ -46,5 +48,12 @@ public class SearchHistoryController {
     public ResponseEntity<ApiResponse<Void>> clear() {
         searchHistoryService.clear();
         return ResponseEntity.ok(ApiResponse.success(null, "Cleared"));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete one search-history item owned by the current user")
+    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable UUID id) {
+        searchHistoryService.delete(id);
+        return ResponseEntity.ok(ApiResponse.success(null, "Deleted"));
     }
 }

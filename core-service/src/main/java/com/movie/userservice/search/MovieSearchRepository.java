@@ -107,6 +107,9 @@ public class MovieSearchRepository {
                         FROM movies movie
                         CROSS JOIN input
                         WHERE movie.is_visible = true
+                          AND (movie.lifecycle_status IS NULL OR movie.lifecycle_status = 'PUBLISHED')
+                          AND (movie.availability_start_at IS NULL OR movie.availability_start_at <= CURRENT_TIMESTAMP)
+                          AND (movie.availability_end_at IS NULL OR movie.availability_end_at > CURRENT_TIMESTAMP)
                           AND (
                               __TITLE__ % input.normalized
                               OR __TITLE__ LIKE '%' || input.normalized || '%'
@@ -135,7 +138,9 @@ public class MovieSearchRepository {
             }
             return new MovieSearchPage(
                     rows.stream().map(row -> new MovieSearchHit(row.movieId(), row.relevance())).toList(),
-                    total);
+                    total,
+                    "postgresql",
+                    false);
         } catch (RuntimeException exception) {
             meterRegistry.counter("lauphim_search_requests_total", "backend", "postgresql", "outcome", "error").increment();
             throw exception;
@@ -173,7 +178,14 @@ public class MovieSearchRepository {
     public record MovieSearchHit(UUID movieId, double score) {
     }
 
-    public record MovieSearchPage(List<MovieSearchHit> hits, long total) {
+    public record MovieSearchPage(List<MovieSearchHit> hits, long total, String backend, boolean degraded) {
+        public MovieSearchPage(List<MovieSearchHit> hits, long total) {
+            this(hits, total, "unknown", false);
+        }
+
+        public MovieSearchPage asFallback() {
+            return new MovieSearchPage(hits, total, backend, true);
+        }
     }
 
     private record SearchRow(UUID movieId, double relevance, long totalCount) {

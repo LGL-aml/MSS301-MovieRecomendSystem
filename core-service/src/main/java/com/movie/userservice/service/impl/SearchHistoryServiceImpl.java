@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ import java.util.UUID;
 public class SearchHistoryServiceImpl implements SearchHistoryService {
 
     private static final int MAX_LIMIT = 50;
+    private static final int RETENTION_DAYS = 90;
 
     private final SearchHistoryRepository searchHistoryRepository;
 
@@ -29,12 +31,21 @@ public class SearchHistoryServiceImpl implements SearchHistoryService {
             return;
         }
         UUID accountId = JwtUserContext.getCurrentAccountId();
+        searchHistoryRepository.deleteByAccountIdAndCreatedAtBefore(
+                accountId, LocalDateTime.now().minusDays(RETENTION_DAYS));
+        searchHistoryRepository.deleteDuplicate(accountId, normalized);
         SearchHistory entry = SearchHistory.builder()
                 .accountId(accountId)
                 .query(normalized.length() > 255 ? normalized.substring(0, 255) : normalized)
                 .resultCount(resultCount)
                 .build();
         searchHistoryRepository.save(entry);
+
+        List<SearchHistory> retained = searchHistoryRepository
+                .findByAccountIdOrderByCreatedAtDesc(accountId, PageRequest.of(0, MAX_LIMIT + 1));
+        if (retained.size() > MAX_LIMIT) {
+            searchHistoryRepository.deleteAll(retained.subList(MAX_LIMIT, retained.size()));
+        }
     }
 
     @Override
@@ -53,5 +64,11 @@ public class SearchHistoryServiceImpl implements SearchHistoryService {
     @Transactional
     public void clear() {
         searchHistoryRepository.deleteByAccountId(JwtUserContext.getCurrentAccountId());
+    }
+
+    @Override
+    @Transactional
+    public void delete(UUID id) {
+        searchHistoryRepository.deleteByIdAndAccountId(id, JwtUserContext.getCurrentAccountId());
     }
 }

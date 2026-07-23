@@ -46,7 +46,7 @@ class MeilisearchSearchRepositoryTest {
         verify(client).search(request.capture());
         assertThat(request.getValue().get("rankingScoreThreshold")).isEqualTo(0.20d);
         assertThat(request.getValue().get("filter").toString())
-                .contains("is_visible = true", "category_slugs IN", "country_slugs", "year = 2026");
+                .contains("is_publicly_available = true", "category_slugs IN", "country_slugs", "year = 2026");
         assertThat(request.getValue().get("sort")).isEqualTo(List.of("year:desc"));
         assertThat(request.getValue().get("hybrid")).isEqualTo(Map.of(
                 "semanticRatio", 0.25d,

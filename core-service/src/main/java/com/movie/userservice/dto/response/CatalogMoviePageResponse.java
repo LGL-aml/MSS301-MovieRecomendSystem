@@ -8,13 +8,15 @@ public record CatalogMoviePageResponse(
         List<CatalogMovieResponse> items,
         CatalogPaginationResponse pagination,
         UUID searchRequestId,
-        String rankingSource
+        String rankingSource,
+        String searchBackend,
+        boolean degraded
 ) {
     public CatalogMoviePageResponse(
             String title,
             List<CatalogMovieResponse> items,
             CatalogPaginationResponse pagination
     ) {
-        this(title, items, pagination, null, "catalog");
+        this(title, items, pagination, null, "catalog", "postgresql", false);
     }
 }

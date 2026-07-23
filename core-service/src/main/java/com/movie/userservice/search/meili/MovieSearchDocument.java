@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.MovieCategory;
 import com.movie.userservice.entity.MovieCountry;
+import com.movie.userservice.util.MoviePublicationPolicy;
 
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
@@ -30,7 +32,8 @@ public record MovieSearchDocument(
         @JsonProperty("popularity_score") int popularityScore,
         @JsonProperty("release_rank") int releaseRank,
         @JsonProperty("updated_at") long updatedAt,
-        @JsonProperty("is_visible") boolean visible
+        @JsonProperty("is_visible") boolean visible,
+        @JsonProperty("is_publicly_available") boolean publiclyAvailable
 ) {
     public static MovieSearchDocument from(Movie movie) {
         return new MovieSearchDocument(
@@ -54,7 +57,8 @@ public record MovieSearchDocument(
                 movie.getPopularityScore() == null ? 0 : movie.getPopularityScore(),
                 movie.getReleaseRank() == null ? 0 : movie.getReleaseRank(),
                 movie.getUpdatedAt() == null ? 0 : movie.getUpdatedAt().toInstant(ZoneOffset.UTC).toEpochMilli(),
-                movie.isVisible());
+                movie.isVisible(),
+                MoviePublicationPolicy.isPubliclyAvailable(movie, LocalDateTime.now()));
     }
 
     private static List<String> splitNames(String value) {

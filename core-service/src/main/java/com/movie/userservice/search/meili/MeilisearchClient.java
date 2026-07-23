@@ -74,6 +74,16 @@ public class MeilisearchClient {
             if (documents != expectedDocuments) {
                 return false;
             }
+            if (documents > 0) {
+                JsonNode sample = restClient.get()
+                        .uri("/indexes/{index}/documents?limit=1&fields=is_publicly_available", index)
+                        .retrieve()
+                        .body(JsonNode.class);
+                JsonNode first = sample == null ? null : sample.path("results").path(0);
+                if (first == null || !first.has("is_publicly_available")) {
+                    return false;
+                }
+            }
             return !semanticEnabled
                     || stats.path("numberOfEmbeddedDocuments").asLong(-1L) == documents;
         } catch (RuntimeException exception) {
@@ -104,9 +114,9 @@ public class MeilisearchClient {
         settings.put("displayedAttributes", List.of(
                         "id", "slug", "title", "local_title", "original_title", "year", "quality",
                         "poster_url", "category_slugs", "country_slugs", "language", "type",
-                        "popularity_score", "release_rank", "updated_at", "is_visible"));
+                        "popularity_score", "release_rank", "updated_at", "is_visible", "is_publicly_available"));
         settings.put("filterableAttributes", List.of(
-                "is_visible", "category_slugs", "country_slugs", "year", "language", "type"));
+                "is_visible", "is_publicly_available", "category_slugs", "country_slugs", "year", "language", "type"));
         settings.put("sortableAttributes", List.of("year", "popularity_score", "release_rank", "updated_at"));
         settings.put("rankingRules", List.of(
                         "words", "typo", "proximity", "attribute", "exactness",
