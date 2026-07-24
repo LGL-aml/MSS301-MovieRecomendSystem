@@ -25,6 +25,7 @@ import com.movie.userservice.service.AuditService;
 import com.movie.userservice.service.ContentAccessService;
 import com.movie.userservice.service.CloudinaryMediaService;
 import com.movie.userservice.service.MovieAdminService;
+import com.movie.userservice.service.MoviePlanLinkService;
 import com.movie.userservice.enums.ContentLifecycleStatus;
 import com.movie.userservice.enums.MovieSyncStatus;
 import com.movie.userservice.enums.PremiumType;
@@ -58,6 +59,7 @@ public class MovieAdminServiceImpl implements MovieAdminService {
     private final MovieCountryRepository movieCountryRepository;
     private final EpisodeRepository episodeRepository;
     private final ContentAccessService contentAccessService;
+    private final MoviePlanLinkService moviePlanLinkService;
     private final AuditService auditService;
     private final CloudinaryMediaService cloudinaryMediaService;
 
@@ -439,6 +441,7 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         if (request.freeEpisodeLimit() != null) movie.setFreeEpisodeLimit(request.freeEpisodeLimit());
         movie.setAvailabilityStartAt(request.availabilityStartAt());
         movie.setAvailabilityEndAt(request.availabilityEndAt());
+        moviePlanLinkService.syncFromPremiumType(movie, request.premiumType());
         LocalDateTime now = LocalDateTime.now();
         if (request.availabilityStartAt() != null && request.availabilityStartAt().isAfter(now)) {
             movie.setVisible(false);
@@ -562,6 +565,7 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         if (request.freeEpisodeLimit() != null) {
             movie.setFreeEpisodeLimit(request.freeEpisodeLimit());
         }
+        moviePlanLinkService.syncFromPremiumType(movie, request.premiumType());
         movie.setRelatedMovieSlug(normalizeNullable(request.relatedMovieSlug()));
     }
 
@@ -939,7 +943,10 @@ public class MovieAdminServiceImpl implements MovieAdminService {
                 readiness.playableEpisodeCount(),
                 readiness.ready(),
                 readiness.blockingIssues(),
-                movie.getRelatedMovieSlug()
+                movie.getRelatedMovieSlug(),
+                movie.getAllowedPlans() == null ? List.of() : movie.getAllowedPlans().stream()
+                        .map(plan -> plan.getId().toString())
+                        .toList()
         );
     }
 

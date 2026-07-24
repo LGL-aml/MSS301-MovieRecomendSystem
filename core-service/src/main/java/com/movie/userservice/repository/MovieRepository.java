@@ -160,4 +160,22 @@ public interface MovieRepository extends JpaRepository<Movie, UUID>, JpaSpecific
             ContentLifecycleStatus lifecycleStatus, LocalDateTime now);
 
     List<Movie> findByIsVisibleTrueAndAvailabilityEndAtLessThanEqual(LocalDateTime now);
+
+    @Query("""
+            select case when count(p) > 0 then true else false end
+            from Movie m join m.allowedPlans p
+            where m.id = :movieId
+            """)
+    boolean hasAllowedPlans(@Param("movieId") UUID movieId);
+
+    @Query("""
+            select case when count(p) > 0 then true else false end
+            from Movie m join m.allowedPlans p
+            where m.id = :movieId and p.id = :planId
+            """)
+    boolean isAllowedForPlan(@Param("movieId") UUID movieId, @Param("planId") UUID planId);
+
+    @EntityGraph(attributePaths = {"allowedPlans"})
+    @Query("select m from Movie m where m.id = :id")
+    Optional<Movie> findByIdWithAllowedPlans(@Param("id") UUID id);
 }

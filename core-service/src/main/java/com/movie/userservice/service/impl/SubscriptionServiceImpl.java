@@ -1,6 +1,5 @@
 package com.movie.userservice.service.impl;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.movie.userservice.dto.request.PaymentCallbackRequest;
 import com.movie.userservice.dto.request.SubscribeRequest;
@@ -36,7 +35,6 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -71,8 +69,8 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
     @Override
     public List<SubscriptionPlanResponse> getActivePlans() {
-        return planRepository.findAllByIsActiveTrueOrderByDisplayOrderAsc().stream()
-                .filter(plan -> isPremiumPlan(plan.getSlug()))
+        // Include Free (non-purchasable) for comparison UI + all active VIP/Premium variants
+        return planRepository.findAllActiveWithFeatures().stream()
                 .map(this::toPlanResponse)
                 .toList();
     }
@@ -127,7 +125,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         SubscriptionPlan plan = planRepository.findById(request.getPlanId())
                 .filter(SubscriptionPlan::isActive)
-                .filter(candidate -> isPremiumPlan(candidate.getSlug()))
+                .filter(SubscriptionPlan::isPurchasable)
                 .orElseThrow(() -> new AppException(ErrorCode.PLAN_NOT_FOUND));
 
         String orderCode = "SUB-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
@@ -384,15 +382,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     private SubscriptionPlanResponse toPlanResponse(SubscriptionPlan plan) {
-        List<String> featureList = Collections.emptyList();
-        if (plan.getFeatures() != null && !plan.getFeatures().isBlank()) {
-            try {
-                featureList = objectMapper.readValue(plan.getFeatures(), new TypeReference<>() {});
-            } catch (Exception e) {
-                log.warn("Failed to parse features JSON for plan {}", plan.getSlug(), e);
-            }
-        }
-
+        var featureValues = com.movie.userservice.util.PlanFeatureMapper.toFeatureValues(plan);
         Integer discountPercent = null;
         if (plan.getOriginalPrice() != null && plan.getOriginalPrice().compareTo(BigDecimal.ZERO) > 0
                 && plan.getPrice().compareTo(plan.getOriginalPrice()) < 0) {
@@ -406,12 +396,15 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .id(plan.getId().toString())
                 .name(plan.getName())
                 .slug(plan.getSlug())
+                .tier(plan.getTier())
                 .durationMonths(plan.getDurationMonths())
                 .price(plan.getPrice())
                 .originalPrice(plan.getOriginalPrice())
                 .currency(plan.getCurrency())
                 .description(plan.getDescription())
-                .features(featureList)
+                .features(featureValues)
+                .featureLabels(com.movie.userservice.util.PlanFeatureMapper.toFeatureLabels(featureValues))
+                .isPurchasable(plan.isPurchasable())
                 .displayOrder(plan.getDisplayOrder())
                 .discountPercent(discountPercent)
                 .build();
@@ -555,12 +548,6 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                     "Cổng thanh toán thử nghiệm đã bị vô hiệu hóa");
         }
         return method;
-    }
-
-    private boolean isPremiumPlan(String slug) {
-        if (slug == null) return false;
-        String normalized = slug.trim().toLowerCase(Locale.ROOT);
-        return normalized.startsWith("vip") || normalized.startsWith("premium");
     }
 
     private void expireAbandonedPendingSubscription(UserSubscription subscription) {

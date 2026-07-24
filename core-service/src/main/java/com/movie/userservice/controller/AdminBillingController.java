@@ -1,6 +1,7 @@
 package com.movie.userservice.controller;
 
 import com.movie.userservice.dto.request.AdminExtendSubscriptionRequest;
+import com.movie.userservice.dto.request.AdminFeatureUpsertRequest;
 import com.movie.userservice.dto.request.AdminGrantSubscriptionRequest;
 import com.movie.userservice.dto.request.AdminPlanUpsertRequest;
 import com.movie.userservice.dto.response.AdminBillingStatsResponse;
@@ -8,6 +9,7 @@ import com.movie.userservice.dto.response.AdminPaymentResponse;
 import com.movie.userservice.dto.response.AdminPlanResponse;
 import com.movie.userservice.dto.response.AdminSubscriptionResponse;
 import com.movie.userservice.dto.response.ApiResponse;
+import com.movie.userservice.dto.response.PlanFeatureResponse;
 import com.movie.userservice.enums.PaymentStatus;
 import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.service.AdminBillingService;
@@ -19,6 +21,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -75,6 +78,52 @@ public class AdminBillingController {
             @RequestParam boolean active) {
         return ResponseEntity.ok(ApiResponse.success(
                 adminBillingService.setPlanActive(planId, active), "Updated"));
+    }
+
+    // ---------- Features ----------
+
+    @GetMapping("/features")
+    @Operation(summary = "List all plan features (catalog)")
+    public ResponseEntity<ApiResponse<List<PlanFeatureResponse>>> listFeatures() {
+        return ResponseEntity.ok(ApiResponse.success(adminBillingService.listFeatures(), "Success"));
+    }
+
+    @GetMapping("/features/{featureId}")
+    @Operation(summary = "Get a plan feature by id")
+    public ResponseEntity<ApiResponse<PlanFeatureResponse>> getFeature(@PathVariable UUID featureId) {
+        return ResponseEntity.ok(ApiResponse.success(adminBillingService.getFeature(featureId), "Success"));
+    }
+
+    @PostMapping("/features")
+    @Operation(summary = "Create a plan feature")
+    public ResponseEntity<ApiResponse<PlanFeatureResponse>> createFeature(
+            @Valid @RequestBody AdminFeatureUpsertRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(adminBillingService.createFeature(request), "Created"));
+    }
+
+    @PutMapping("/features/{featureId}")
+    @Operation(summary = "Update a plan feature (partial)")
+    public ResponseEntity<ApiResponse<PlanFeatureResponse>> updateFeature(
+            @PathVariable UUID featureId,
+            @Valid @RequestBody AdminFeatureUpsertRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminBillingService.updateFeature(featureId, request), "Updated"));
+    }
+
+    @PutMapping("/features/{featureId}/active")
+    @Operation(summary = "Activate or deactivate a feature")
+    public ResponseEntity<ApiResponse<PlanFeatureResponse>> setFeatureActive(
+            @PathVariable UUID featureId,
+            @RequestParam boolean active) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminBillingService.setFeatureActive(featureId, active), "Updated"));
+    }
+
+    @DeleteMapping("/features/{featureId}")
+    @Operation(summary = "Delete a feature (only if not assigned to any plan)")
+    public ResponseEntity<ApiResponse<Void>> deleteFeature(@PathVariable UUID featureId) {
+        adminBillingService.deleteFeature(featureId);
+        return ResponseEntity.ok(ApiResponse.success(null, "Deleted"));
     }
 
     // ---------- Subscriptions ----------

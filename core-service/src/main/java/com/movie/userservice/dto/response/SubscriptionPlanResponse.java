@@ -1,6 +1,7 @@
 package com.movie.userservice.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.movie.userservice.enums.PlanTier;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,6 +20,8 @@ public class SubscriptionPlanResponse {
     private String name;
     private String slug;
 
+    private PlanTier tier;
+
     @JsonProperty("duration_months")
     private Integer durationMonths;
 
@@ -29,12 +32,20 @@ public class SubscriptionPlanResponse {
 
     private String currency;
     private String description;
-    private List<String> features;
+
+    /** Structured plan features with values (replaces legacy string JSON array). */
+    private List<PlanFeatureValueResponse> features;
+
+    /** Convenience labels derived from feature name + value for simple UIs. */
+    @JsonProperty("feature_labels")
+    private List<String> featureLabels;
+
+    @JsonProperty("is_purchasable")
+    private boolean isPurchasable;
 
     @JsonProperty("display_order")
     private Integer displayOrder;
 
-    /** Discount percentage calculated from original_price vs price */
     @JsonProperty("discount_percent")
     private Integer discountPercent;
 }

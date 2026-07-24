@@ -4,6 +4,7 @@ import com.movie.userservice.dto.request.DeviceRegisterRequest;
 import com.movie.userservice.entity.UserDevice;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
+import com.movie.userservice.repository.SubscriptionPlanFeatureRepository;
 import com.movie.userservice.repository.UserDeviceRepository;
 import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
@@ -43,6 +44,8 @@ class UserDeviceServiceTest {
     @Mock
     private UserSubscriptionRepository subscriptionRepository;
     @Mock
+    private SubscriptionPlanFeatureRepository planFeatureRepository;
+    @Mock
     private NotificationService notificationService;
 
     private UserDeviceService service;
@@ -54,6 +57,7 @@ class UserDeviceServiceTest {
                 deviceRepository,
                 userProfileRepository,
                 subscriptionRepository,
+                planFeatureRepository,
                 notificationService);
         accountId = UUID.randomUUID();
         Jwt jwt = Jwt.withTokenValue("test-token")

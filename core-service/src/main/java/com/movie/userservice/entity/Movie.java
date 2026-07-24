@@ -119,6 +119,19 @@ public class Movie {
     @Builder.Default
     private Set<MovieCountry> countries = new LinkedHashSet<>();
 
+    /**
+     * Plans that may unlock this movie (N-N). Empty = fall back to {@link #premiumType} rules.
+     * Example: Vietnamese cinema linked only to PREMIUM plans so VIP cannot watch.
+     */
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "movie_subscription_plans",
+            joinColumns = @JoinColumn(name = "movie_id"),
+            inverseJoinColumns = @JoinColumn(name = "plan_id")
+    )
+    @Builder.Default
+    private Set<SubscriptionPlan> allowedPlans = new LinkedHashSet<>();
+
     @Column(name = "is_visible", nullable = false, columnDefinition = "boolean default true")
     @Builder.Default
     private boolean isVisible = true;
