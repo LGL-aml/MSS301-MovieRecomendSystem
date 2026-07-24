@@ -30,6 +30,9 @@ public class BannerAd {
     @Column(name = "is_active", nullable = false)
     private boolean isActive = true;
 
+    @Column(name = "position", length = 50)
+    private String position;
+
     @Column(name = "start_date")
     private LocalDateTime startDate;
 

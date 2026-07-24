@@ -76,6 +76,8 @@ public record UpsertMovieRequest(
         @Min(0)
         Integer freeEpisodeLimit,
 
+        String relatedMovieSlug,
+
         @Valid
         List<AdminEpisodeCreateRequest> episodes
 ) {
