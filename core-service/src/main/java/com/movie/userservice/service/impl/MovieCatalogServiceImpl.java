@@ -541,9 +541,14 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         PremiumType effectivePremiumType = contentAccessService.getEffectivePremiumType(finalMovie);
         int freeEpisodeLimit = contentAccessService.getFreeEpisodeLimit(finalMovie);
         boolean requiresSubscription = effectivePremiumType != PremiumType.FREE;
-        Boolean userHasAccess = currentUserId != null
-                ? contentAccessService.hasPremiumAccess(currentUserId)
-                : null;
+        Boolean userHasAccess = null;
+        if (currentUserId != null) {
+            userHasAccess = switch (effectivePremiumType) {
+                case VIP, FREEMIUM -> contentAccessService.hasVipAccess(currentUserId);
+                case PREMIUM -> contentAccessService.hasPremiumAccess(currentUserId);
+                case FREE -> true;
+            };
+        }
 
         String firstEpisodeStreamUrl = null;
         List<CatalogServerResponse> serverResponses = new ArrayList<>();
@@ -555,7 +560,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
             Episode firstEpisode = episodes.get(0);
             boolean firstEpAccessible = switch (effectivePremiumType) {
                 case FREE -> true;
-                case PREMIUM -> false;
+                case VIP, PREMIUM -> false;
                 case FREEMIUM -> freeEpisodeLimit > 0;
             };
             if (firstEpAccessible && firstEpisode.getSourceM3u8Link() != null) {
@@ -590,13 +595,13 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                             int epIndex = episodeIndexes.get(ep.getId());
                             boolean canAccess = switch (effectivePremiumType) {
                                 case FREE -> true;
-                                case PREMIUM -> subscribed;
+                                case VIP, PREMIUM -> subscribed;
                                 case FREEMIUM -> epIndex < freeEpisodeLimit || subscribed;
                             };
 
                             boolean freeWithoutSubscription = switch (effectivePremiumType) {
                                 case FREE -> true;
-                                case PREMIUM -> false;
+                                case VIP, PREMIUM -> false;
                                 case FREEMIUM -> epIndex < freeEpisodeLimit;
                             };
 

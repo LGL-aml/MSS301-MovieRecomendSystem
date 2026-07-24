@@ -32,7 +32,7 @@ public class ContentAccessServiceImpl implements ContentAccessService {
     }
 
     @Override
-    public boolean hasPremiumAccess(UUID userId) {
+    public boolean hasVipAccess(UUID userId) {
         if (userId == null) {
             return false;
         }
@@ -42,9 +42,19 @@ public class ContentAccessServiceImpl implements ContentAccessService {
                 .orElse(false);
     }
 
+    @Override
+    public boolean hasPremiumAccess(UUID userId) {
+        if (userId == null) {
+            return false;
+        }
+        return userSubscriptionRepository.findEffectiveSubscription(userId, LocalDateTime.now())
+                .map(subscription -> subscription.getPlan().getSlug())
+                .map(this::isPremiumOnlyPlan)
+                .orElse(false);
+    }
+
     /**
-     * Any active VIP or Premium plan grants paid-content access.
-     * Free users have no plan slug or an unrecognized slug.
+     * Any active VIP or Premium plan grants VIP content access.
      */
     private boolean isPaidPlan(String slug) {
         if (slug == null) return false;
@@ -52,19 +62,27 @@ public class ContentAccessServiceImpl implements ContentAccessService {
         return normalized.startsWith("vip") || normalized.startsWith("premium");
     }
 
+    /**
+     * Only Premium plans grant Premium content access.
+     */
+    private boolean isPremiumOnlyPlan(String slug) {
+        if (slug == null) return false;
+        return slug.toLowerCase(Locale.ROOT).startsWith("premium");
+    }
     @Override
     public boolean canAccessEpisode(UUID userId, Movie movie, int episodeIndex) {
         PremiumType premiumType = getEffectivePremiumType(movie);
 
         return switch (premiumType) {
             case FREE -> true;
+            case VIP -> hasVipAccess(userId);
             case PREMIUM -> hasPremiumAccess(userId);
             case FREEMIUM -> {
                 int freeLimit = getFreeEpisodeLimit(movie);
                 if (episodeIndex < freeLimit) {
                     yield true;
                 }
-                yield hasPremiumAccess(userId);
+                yield hasVipAccess(userId);
             }
         };
     }
@@ -85,12 +103,12 @@ public class ContentAccessServiceImpl implements ContentAccessService {
 
         String episodeTotal = movie.getEpisodeTotal();
         if (episodeTotal == null || episodeTotal.isBlank()) {
-            return PremiumType.PREMIUM; // Unknown = treat as single movie
+            return PremiumType.VIP; // Unknown = treat as single movie, accessible to VIPs by default
         }
 
         try {
             int total = Integer.parseInt(episodeTotal.trim());
-            return total <= 1 ? PremiumType.PREMIUM : PremiumType.FREEMIUM;
+            return total <= 1 ? PremiumType.VIP : PremiumType.FREEMIUM;
         } catch (NumberFormatException e) {
             return PremiumType.FREEMIUM;
         }
