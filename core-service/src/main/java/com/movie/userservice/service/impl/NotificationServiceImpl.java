@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 
@@ -92,7 +93,12 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     private NotificationResponse toResponse(Notification n) {
+        // DB stores UTC wall-clock in LocalDateTime (JVM/Docker typically UTC).
+        // Expose Instant with Z so FE relative time matches the user's local clock.
+        var createdAt = n.getCreatedAt() == null
+                ? null
+                : n.getCreatedAt().toInstant(ZoneOffset.UTC);
         return new NotificationResponse(n.getId(), n.getType().name(), n.getTitle(),
-                n.getMessage(), n.getLink(), n.isRead(), n.getCreatedAt());
+                n.getMessage(), n.getLink(), n.isRead(), createdAt);
     }
 }

@@ -2,7 +2,7 @@ package com.movie.userservice.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record NotificationResponse(
@@ -12,6 +12,7 @@ public record NotificationResponse(
         String message,
         String link,
         @JsonProperty("is_read") boolean read,
-        @JsonProperty("created_at") LocalDateTime createdAt
+        /** UTC instant (ISO-8601 with {@code Z}) so clients can convert to local time. */
+        @JsonProperty("created_at") Instant createdAt
 ) {
 }
