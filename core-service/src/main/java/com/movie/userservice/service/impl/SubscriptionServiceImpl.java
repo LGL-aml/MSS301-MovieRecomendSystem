@@ -558,7 +558,9 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     private boolean isPremiumPlan(String slug) {
-        return slug != null && slug.trim().toLowerCase(Locale.ROOT).startsWith("premium-");
+        if (slug == null) return false;
+        String normalized = slug.trim().toLowerCase(Locale.ROOT);
+        return normalized.startsWith("vip") || normalized.startsWith("premium");
     }
 
     private void expireAbandonedPendingSubscription(UserSubscription subscription) {
