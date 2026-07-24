@@ -16,6 +16,20 @@ BASE_WEIGHTS: dict[EventType, float] = {
     EventType.RATING_REMOVED: 0.0,
 }
 
+EVENT_WEIGHT_RULES: dict[EventType, str] = {
+    EventType.VIEW_DETAIL: "+1",
+    EventType.SEARCH_CLICK: "+1",
+    EventType.PLAY: "+2",
+    EventType.WATCH_PROGRESS: "+1; +3 khi xem từ 50%",
+    EventType.WATCH_COMPLETE: "+5",
+    EventType.LIKE: "+4",
+    EventType.FAVORITE: "+6",
+    EventType.UNFAVORITE: "-6",
+    EventType.DISLIKE: "-3",
+    EventType.RATING: "1★ -4; 2★ -2; 3★ +1; 4★ +4; 5★ +6",
+    EventType.RATING_REMOVED: "0 (xóa đánh giá cũ)",
+}
+
 
 def calculate_event_weight(event: EventCreate) -> float:
     if event.event_type == EventType.WATCH_PROGRESS:

@@ -268,6 +268,94 @@ def catalog_engagement_summary(db: Session, window_days: int = 7) -> dict:
     }
 
 
+def signal_summary(
+    db: Session,
+    *,
+    window_days: int = 7,
+    scope: str = "platform",
+    entity_id: str | None = None,
+) -> dict:
+    """Interaction signals and their model contribution for one observable scope."""
+    from app.event_service.schemas import EventType
+    from app.event_service.service import BASE_WEIGHTS, EVENT_WEIGHT_RULES
+
+    since = datetime.now(UTC) - timedelta(days=window_days)
+    filters = [RecommendationEvent.timestamp >= since]
+    feedback_filters = [RecommendationFeedbackEvent.created_at >= since]
+    if scope == "movie":
+        filters.append(RecommendationEvent.movie_id == entity_id)
+        feedback_filters.append(RecommendationFeedbackEvent.movie_id == entity_id)
+    elif scope == "user":
+        filters.append(RecommendationEvent.user_id == entity_id)
+        feedback_filters.append(RecommendationFeedbackEvent.user_id == entity_id)
+
+    rows = db.execute(
+        select(
+            RecommendationEvent.event_type,
+            func.count(),
+            func.coalesce(func.sum(RecommendationEvent.event_weight), 0.0),
+            func.coalesce(func.avg(RecommendationEvent.event_weight), 0.0),
+        )
+        .where(*filters)
+        .group_by(RecommendationEvent.event_type)
+    ).all()
+    aggregates = {
+        str(event_type): {
+            "count": int(count),
+            "total_weight": round(float(total_weight), 2),
+            "average_weight": round(float(average_weight), 2),
+        }
+        for event_type, count, total_weight, average_weight in rows
+    }
+    attributed_rows = db.execute(
+        select(RecommendationFeedbackEvent.event_type, func.count())
+        .where(*feedback_filters)
+        .group_by(RecommendationFeedbackEvent.event_type)
+    ).all()
+    attributed_aliases = {"click": "search_click"}
+    attributed: dict[str, int] = {}
+    for event_type, count in attributed_rows:
+        key = attributed_aliases.get(str(event_type), str(event_type))
+        attributed[key] = attributed.get(key, 0) + int(count)
+
+    definitions = []
+    for event_type in EventType:
+        aggregate = aggregates.get(event_type.value, {})
+        definitions.append({
+            "event_type": event_type.value,
+            "count": aggregate.get("count", 0),
+            "configured_weight": BASE_WEIGHTS[event_type],
+            "weight_rule": EVENT_WEIGHT_RULES[event_type],
+            "total_weight": aggregate.get("total_weight", 0.0),
+            "average_weight": aggregate.get("average_weight", 0.0),
+            "attributed_count": attributed.get(event_type.value, 0),
+        })
+
+    totals = db.execute(
+        select(
+            func.count(),
+            func.count().filter(RecommendationEvent.event_weight > 0),
+            func.count().filter(RecommendationEvent.event_weight < 0),
+            func.coalesce(func.sum(RecommendationEvent.event_weight), 0.0),
+            func.count(func.distinct(RecommendationEvent.user_id)),
+            func.count(func.distinct(RecommendationEvent.movie_id)),
+        ).where(*filters)
+    ).one()
+    return {
+        "scope": scope,
+        "entity_id": entity_id,
+        "window_days": window_days,
+        "total_events": int(totals[0] or 0),
+        "positive_events": int(totals[1] or 0),
+        "negative_events": int(totals[2] or 0),
+        "net_weight": round(float(totals[3] or 0.0), 2),
+        "unique_users": int(totals[4] or 0),
+        "unique_movies": int(totals[5] or 0),
+        "attributed_events": sum(attributed.values()),
+        "signals": definitions,
+    }
+
+
 def _feedback_by_variant(
     db: Session,
     since: datetime,

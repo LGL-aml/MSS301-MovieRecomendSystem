@@ -9,21 +9,27 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/recommendations")
 @RequiredArgsConstructor
+@Validated
 @Tag(name = "Admin Recommendations", description = "RecsysOps admin: health, KPI, path-mix, debugger")
 public class AdminRecommendationsController {
+
+    public enum SignalScope { platform, movie, user }
 
     public record PromoteModelRequest(
             @NotBlank @Size(max = 255) String modelVersion,
@@ -56,6 +62,19 @@ public class AdminRecommendationsController {
             @RequestParam(defaultValue = "7") int windowDays) {
         return ResponseEntity.ok(ApiResponse.success(
                 adminRecommendationsService.getPathMix(windowDays), "Success"));
+    }
+
+    @GetMapping("/signals")
+    @Operation(summary = "Interaction signals by platform, movie or user")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> signals(
+            @RequestParam(defaultValue = "7") int windowDays,
+            @RequestParam(defaultValue = "platform") SignalScope scope,
+            @RequestParam(required = false) @Size(max = 255) String entityId) {
+        if (scope != SignalScope.platform && (entityId == null || entityId.isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "entityId is required for this scope");
+        }
+        return ResponseEntity.ok(ApiResponse.success(
+                adminRecommendationsService.getSignals(windowDays, scope.name(), entityId), "Success"));
     }
 
     @GetMapping("/debug/home")

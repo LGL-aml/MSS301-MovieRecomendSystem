@@ -47,6 +47,17 @@ public class AdminRecommendationsServiceImpl implements AdminRecommendationsServ
     }
 
     @Override
+    public Map<String, Object> getSignals(int windowDays, String scope, String entityId) {
+        Map<String, Object> params = new java.util.HashMap<>();
+        params.put("window_days", windowDays);
+        params.put("scope", scope);
+        if (entityId != null && !entityId.isBlank()) {
+            params.put("entity_id", entityId);
+        }
+        return get("/recommendations/ops/signals", params);
+    }
+
+    @Override
     public Map<String, Object> debugHome(String userId, int limit) {
         return get("/recommendations/ops/debug/home", Map.of(
                 "user_id", userId,
