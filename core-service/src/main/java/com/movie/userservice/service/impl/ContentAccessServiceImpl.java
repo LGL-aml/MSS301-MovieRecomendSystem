@@ -38,8 +38,18 @@ public class ContentAccessServiceImpl implements ContentAccessService {
         }
         return userSubscriptionRepository.findEffectiveSubscription(userId, LocalDateTime.now())
                 .map(subscription -> subscription.getPlan().getSlug())
-                .map(slug -> slug != null && slug.toLowerCase(Locale.ROOT).startsWith("premium-"))
+                .map(this::isPaidPlan)
                 .orElse(false);
+    }
+
+    /**
+     * Any active VIP or Premium plan grants paid-content access.
+     * Free users have no plan slug or an unrecognized slug.
+     */
+    private boolean isPaidPlan(String slug) {
+        if (slug == null) return false;
+        String normalized = slug.toLowerCase(Locale.ROOT);
+        return normalized.startsWith("vip") || normalized.startsWith("premium");
     }
 
     @Override
