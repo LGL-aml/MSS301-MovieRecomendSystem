@@ -111,8 +111,8 @@ public class MovieProxyController {
 
         ResponseCookie cookie = ResponseCookie.from("streamSession", sessionId)
                 .httpOnly(true)
-                .secure(cookieSecure)
-                .sameSite("Strict")
+                .secure(true) // SameSite=None requires Secure=true
+                .sameSite("None") // Allow cross-origin (e.g., localhost:3000 fetching from localhost:8080)
                 .path("/api/stream/")
                 .maxAge(3 * 3600)
                 .build();

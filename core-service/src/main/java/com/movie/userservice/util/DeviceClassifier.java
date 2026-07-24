@@ -80,7 +80,16 @@ public final class DeviceClassifier {
         if (TABLET_PATTERN.matcher(lowerUa).find()) {
             return DeviceType.TABLET;
         }
+        // Native Flutter / LauPhim mobile clients.
+        if (lowerUa.contains("lauphimmobile") || lowerUa.contains("flutter")) {
+            if (lowerUa.contains("ipad") || lowerUa.contains("tablet")) {
+                return DeviceType.TABLET;
+            }
+            return DeviceType.MOBILE;
+        }
         // Android without "Mobile" is typically a tablet; with "Mobile" a phone.
+        // Avoid treating product name "LauPhimMobile" as the Android Mobile token —
+        // that case is handled above.
         if (lowerUa.contains("android")) {
             return lowerUa.contains("mobile") ? DeviceType.MOBILE : DeviceType.TABLET;
         }
@@ -137,6 +146,10 @@ public final class DeviceClassifier {
     private static String detectBrowser(String ua) {
         if (ua == null || ua.isBlank()) {
             return "Trình duyệt";
+        }
+        String lower = ua.toLowerCase(Locale.ROOT);
+        if (lower.contains("lauphimmobile") || lower.contains("flutter")) {
+            return "LauPhim App";
         }
         // Order matters: Edge/Opera/Samsung include Chrome tokens.
         if (ua.contains("Edg/") || ua.contains("EdgA/") || ua.contains("EdgiOS/")) {

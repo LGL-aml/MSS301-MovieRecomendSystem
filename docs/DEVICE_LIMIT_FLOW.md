@@ -225,3 +225,27 @@ FE gọi qua proxy: `/api/proxy/users/devices/...` và gắn `X-Device-Id` trên
 - Quota riêng theo loại thiết bị (ví dụ tối đa 1 TV).
 - Phân biệt MacBook vs iMac / Windows laptop vs PC để bàn ở mức hardware.
 - Concurrent **stream** limit (khác concurrent **login** device) — xem `PROJECT_PLAN_AUDIT.md` nếu cần.
+
+---
+
+## 8. Mobile (Flutter)
+
+App: `MSS301-MovieRecomendSystem-Mobile`
+
+**Bug đã gặp:** Mobile chỉ gửi header `X-Device-Id`, **không** gọi `POST /users/devices/register` → BE không tạo bản ghi → không thông báo thiết bị mới, không tăng quota, không hiện trong quản lý thiết bị.
+
+**Luồng đúng (đã bổ sung):**
+
+1. Login / restore session → `DeviceSessionNotifier.ensureRegistered()`
+2. `resolveDeviceInfo()` → UUID SharedPreferences + `Platform` → `MOBILE` / `ANDROID|IOS` / `LauPhim App`
+3. `POST /users/devices/register` kèm `User-Agent: LauPhimMobile/1.0 (...) Flutter`
+4. Heartbeat 60s; 409 → `DeviceLimitGate`; logout → `DELETE /users/devices?deviceId=`
+5. Tab **Thiết bị** trong `/tai-khoan?tab=devices`
+
+| File | Vai trò |
+|------|---------|
+| `lib/core/utils/device_info.dart` | Classify native platform |
+| `lib/services/device_service.dart` | API register/heartbeat/list/revoke |
+| `lib/providers/device_session_provider.dart` | Lifecycle sau login |
+| `lib/shared/widgets/device_limit_gate.dart` | UI khi đủ quota |
+| `lib/providers/auth_provider.dart` | Gọi register sau login/restore; unregister khi logout |

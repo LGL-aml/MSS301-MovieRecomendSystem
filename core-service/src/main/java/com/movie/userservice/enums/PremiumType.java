@@ -13,5 +13,6 @@ package com.movie.userservice.enums;
 public enum PremiumType {
     FREE,
     FREEMIUM,
+    VIP,
     PREMIUM
 }

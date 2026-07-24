@@ -86,4 +86,23 @@ class DeviceClassifierTest {
         assertEquals(DevicePlatform.ANDROID, result.platform());
         assertEquals("Chrome", result.browser());
     }
+
+    @Test
+    void classifiesFlutterAndroidApp() {
+        String ua = "LauPhimMobile/1.0 (Android 14; sdk_gphone64_x86_64) Flutter";
+        var result = DeviceClassifier.classify(ua);
+        assertEquals(DeviceType.MOBILE, result.deviceType());
+        assertEquals(DevicePlatform.ANDROID, result.platform());
+        assertEquals("LauPhim App", result.browser());
+        assertEquals("LauPhim App trên Android", result.displayName());
+    }
+
+    @Test
+    void classifiesFlutterIosApp() {
+        String ua = "LauPhimMobile/1.0 (ios; Version 17.0) Flutter";
+        var result = DeviceClassifier.classify(ua);
+        assertEquals(DeviceType.MOBILE, result.deviceType());
+        assertEquals(DevicePlatform.IOS, result.platform());
+        assertEquals("LauPhim App", result.browser());
+    }
 }
