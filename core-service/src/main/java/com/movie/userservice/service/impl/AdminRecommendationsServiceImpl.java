@@ -2,6 +2,8 @@ package com.movie.userservice.service.impl;
 
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
+import com.movie.userservice.entity.UserProfile;
+import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.service.AdminRecommendationsService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +16,14 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +34,7 @@ public class AdminRecommendationsServiceImpl implements AdminRecommendationsServ
             new ParameterizedTypeReference<>() {};
 
     private final RestClient.Builder restClientBuilder;
+    private final UserProfileRepository userProfileRepository;
 
     @Value("${app.recommendation.base-url:http://localhost:8000}")
     private String recommendationBaseUrl;
@@ -85,7 +96,7 @@ public class AdminRecommendationsServiceImpl implements AdminRecommendationsServ
 
     @Override
     public Map<String, Object> getModelAudits(int limit) {
-        return get("/model/audits", Map.of("limit", limit));
+        return enrichAuditActors(get("/model/audits", Map.of("limit", limit)));
     }
 
     @Override
@@ -160,5 +171,60 @@ public class AdminRecommendationsServiceImpl implements AdminRecommendationsServ
             builder = builder.defaultHeader("Authorization", "Bearer " + apiToken);
         }
         return builder.build();
+    }
+
+    private Map<String, Object> enrichAuditActors(Map<String, Object> response) {
+        Object rawItems = response.get("items");
+        if (!(rawItems instanceof List<?> items)) {
+            return response;
+        }
+
+        Set<UUID> accountIds = items.stream()
+                .filter(Map.class::isInstance)
+                .map(Map.class::cast)
+                .map(item -> parseUuid(item.get("actor_id")))
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, UserProfile> profiles = userProfileRepository.findAllByAccountIdIn(accountIds)
+                .stream()
+                .collect(Collectors.toMap(UserProfile::getAccountId, Function.identity()));
+
+        List<Map<String, Object>> enriched = new ArrayList<>(items.size());
+        for (Object rawItem : items) {
+            if (!(rawItem instanceof Map<?, ?> item)) {
+                continue;
+            }
+            Map<String, Object> copy = new LinkedHashMap<>();
+            item.forEach((key, value) -> copy.put(String.valueOf(key), value));
+            String actorId = String.valueOf(copy.getOrDefault("actor_id", "service"));
+            UserProfile profile = profiles.get(parseUuid(actorId));
+            if (profile != null) {
+                copy.put("actor_name", blankToNull(profile.getFullName()));
+                copy.put("actor_email", blankToNull(profile.getEmail()));
+                copy.put("actor_type", "user");
+            } else if (actorId.equals("service") || actorId.startsWith("system:")) {
+                copy.put("actor_name", actorId.equals("service")
+                        ? "Hệ thống tự động"
+                        : "Hệ thống vận hành");
+                copy.put("actor_email", null);
+                copy.put("actor_type", "system");
+            }
+            enriched.add(copy);
+        }
+        Map<String, Object> result = new HashMap<>(response);
+        result.put("items", enriched);
+        return result;
+    }
+
+    private UUID parseUuid(Object value) {
+        try {
+            return value == null ? null : UUID.fromString(String.valueOf(value));
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 }
