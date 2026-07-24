@@ -89,6 +89,16 @@ public class AdminRecommendationsServiceImpl implements AdminRecommendationsServ
     }
 
     @Override
+    public Map<String, Object> getModelTraining() {
+        return get("/model/training", Map.of());
+    }
+
+    @Override
+    public Map<String, Object> startModelTraining(String reason, String actorId) {
+        return post("/model/training", Map.of("reason", reason), actorId);
+    }
+
+    @Override
     public Map<String, Object> reloadModel(String actorId) {
         return post("/model/reload", Map.of(), actorId);
     }

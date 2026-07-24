@@ -38,6 +38,9 @@ public class AdminRecommendationsController {
     public record RollbackModelRequest(
             @NotBlank @Size(min = 3, max = 1000) String reason) {}
 
+    public record TrainModelRequest(
+            @NotBlank @Size(min = 3, max = 1000) String reason) {}
+
     private final AdminRecommendationsService adminRecommendationsService;
 
     @GetMapping("/overview")
@@ -122,6 +125,22 @@ public class AdminRecommendationsController {
             @RequestParam(defaultValue = "50") int limit) {
         return ResponseEntity.ok(ApiResponse.success(
                 adminRecommendationsService.getModelAudits(limit), "Success"));
+    }
+
+    @GetMapping("/model/training")
+    @Operation(summary = "Get the latest model training job")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> modelTraining() {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminRecommendationsService.getModelTraining(), "Success"));
+    }
+
+    @PostMapping("/model/training")
+    @Operation(summary = "Build and evaluate a new candidate model")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> startModelTraining(
+            @Valid @RequestBody TrainModelRequest request) {
+        return ResponseEntity.accepted().body(ApiResponse.success(
+                adminRecommendationsService.startModelTraining(request.reason(), currentActorId()),
+                "Training started"));
     }
 
     @PostMapping("/model/promote")

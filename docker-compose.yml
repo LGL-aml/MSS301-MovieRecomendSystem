@@ -521,6 +521,8 @@ services:
       - RECOMMENDER_AUTH_ENABLED=${RECOMMENDER_AUTH_ENABLED:-false}
       - RECOMMENDER_API_TOKEN=${RECOMMENDER_API_TOKEN:-}
       - RECO_AUTOLOAD_MODEL=${RECO_AUTOLOAD_MODEL:-true}
+      - RECO_AUTO_TRAIN_ENABLED=${RECO_AUTO_TRAIN_ENABLED:-false}
+      - RECO_RETRAIN_INTERVAL_SECONDS=${RECO_RETRAIN_INTERVAL_SECONDS:-604800}
       - PROMOTION_MIN_INTERACTIONS=${PROMOTION_MIN_INTERACTIONS:-1000}
       - PROMOTION_MIN_USERS=${PROMOTION_MIN_USERS:-100}
       - PROMOTION_MIN_MOVIES=${PROMOTION_MIN_MOVIES:-100}
@@ -574,7 +576,7 @@ services:
     entrypoint: ["bash", "/app/scripts/retrain_and_reload.sh"]
     restart: "no"
 
-  # Periodic retrain loop (profile: reco-cron). Default interval = 7 days.
+  # Periodic candidate build (profile: reco-cron). Default interval = 7 days.
   reco-cron:
     profiles: ["reco-cron"]
     build:

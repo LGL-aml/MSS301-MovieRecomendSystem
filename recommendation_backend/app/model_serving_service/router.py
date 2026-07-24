@@ -12,6 +12,7 @@ from app.model_serving_service.registry_cli import (
     rollback_model,
 )
 from app.model_serving_service.service import ModelScoreRequest, ModelScoreResponse, model_score
+from app.model_serving_service.training_jobs import start_training, training_status
 
 router = APIRouter(tags=["Model Serving Service"])
 
@@ -22,6 +23,10 @@ class ModelPromoteRequest(BaseModel):
 
 
 class ModelRollbackRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class ModelTrainRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
 
 
@@ -70,6 +75,22 @@ def get_model_audits(
     db: Session = Depends(get_db),
 ) -> dict:
     return {"items": list_model_audits(db, limit=limit)}
+
+
+@router.get("/model/training")
+def get_model_training() -> dict:
+    return training_status()
+
+
+@router.post("/model/training")
+def post_model_training(
+    payload: ModelTrainRequest,
+    x_actor_id: str | None = Header(default=None),
+) -> dict:
+    try:
+        return start_training(actor_id=_actor(x_actor_id), reason=payload.reason)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/model/promote")
