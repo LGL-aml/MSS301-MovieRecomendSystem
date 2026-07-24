@@ -3,7 +3,9 @@ package com.movie.userservice.service;
 import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.SubscriptionPlan;
 import com.movie.userservice.entity.UserSubscription;
+import com.movie.userservice.enums.PlanTier;
 import com.movie.userservice.enums.PremiumType;
+import com.movie.userservice.repository.MovieRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
 import com.movie.userservice.service.impl.ContentAccessServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,35 +30,55 @@ class ContentAccessServiceImplTest {
     @Mock
     private UserSubscriptionRepository subscriptionRepository;
 
+    @Mock
+    private MovieRepository movieRepository;
+
     private ContentAccessServiceImpl service;
     private UUID userId;
 
     @BeforeEach
     void setUp() {
-        service = new ContentAccessServiceImpl(subscriptionRepository);
+        service = new ContentAccessServiceImpl(subscriptionRepository, movieRepository);
         ReflectionTestUtils.setField(service, "defaultFreeEpisodeLimit", 2);
         userId = UUID.randomUUID();
     }
 
     @Test
     void vipSubscriptionDoesNotUnlockPremiumContent() {
+        Movie movie = premiumMovie();
+        when(movieRepository.hasAllowedPlans(movie.getId())).thenReturn(false);
         when(subscriptionRepository.findEffectiveSubscription(eq(userId), any()))
-                .thenReturn(Optional.of(subscription("vip-1-month")));
+                .thenReturn(Optional.of(subscription("vip-1-month", PlanTier.VIP)));
 
-        assertFalse(service.canAccessEpisode(userId, premiumMovie(), 0));
+        assertFalse(service.canAccessEpisode(userId, movie, 0));
     }
 
     @Test
     void premiumSubscriptionUnlocksPremiumContent() {
+        Movie movie = premiumMovie();
+        when(movieRepository.hasAllowedPlans(movie.getId())).thenReturn(false);
         when(subscriptionRepository.findEffectiveSubscription(eq(userId), any()))
-                .thenReturn(Optional.of(subscription("premium-1-month")));
+                .thenReturn(Optional.of(subscription("premium-1-month", PlanTier.PREMIUM)));
 
-        assertTrue(service.canAccessEpisode(userId, premiumMovie(), 0));
+        assertTrue(service.canAccessEpisode(userId, movie, 0));
+    }
+
+    @Test
+    void planLinksRestrictVipFromPremiumOnlyMovie() {
+        Movie movie = premiumMovie();
+        UUID vipPlanId = UUID.randomUUID();
+        when(movieRepository.hasAllowedPlans(movie.getId())).thenReturn(true);
+        when(movieRepository.isAllowedForPlan(eq(movie.getId()), eq(vipPlanId))).thenReturn(false);
+        when(subscriptionRepository.findEffectiveSubscription(eq(userId), any()))
+                .thenReturn(Optional.of(subscriptionWithPlanId("vip-1-month", PlanTier.VIP, vipPlanId)));
+
+        assertFalse(service.canAccessEpisode(userId, movie, 0));
     }
 
     @Test
     void freemiumLimitAppliesToLogicalZeroBasedEpisodeIndex() {
         Movie movie = Movie.builder()
+                .id(UUID.randomUUID())
                 .premiumType(PremiumType.FREEMIUM)
                 .freeEpisodeLimit(2)
                 .build();
@@ -74,12 +96,18 @@ class ContentAccessServiceImplTest {
     }
 
     private Movie premiumMovie() {
-        return Movie.builder().premiumType(PremiumType.PREMIUM).build();
+        return Movie.builder().id(UUID.randomUUID()).premiumType(PremiumType.PREMIUM).build();
     }
 
-    private UserSubscription subscription(String slug) {
+    private UserSubscription subscription(String slug, PlanTier tier) {
         return UserSubscription.builder()
-                .plan(SubscriptionPlan.builder().slug(slug).build())
+                .plan(SubscriptionPlan.builder().slug(slug).tier(tier).build())
+                .build();
+    }
+
+    private UserSubscription subscriptionWithPlanId(String slug, PlanTier tier, UUID planId) {
+        return UserSubscription.builder()
+                .plan(SubscriptionPlan.builder().id(planId).slug(slug).tier(tier).build())
                 .build();
     }
 }

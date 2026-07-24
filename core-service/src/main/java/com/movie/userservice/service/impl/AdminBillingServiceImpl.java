@@ -1,29 +1,37 @@
 package com.movie.userservice.service.impl;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.movie.userservice.dto.request.AdminExtendSubscriptionRequest;
+import com.movie.userservice.dto.request.AdminFeatureUpsertRequest;
 import com.movie.userservice.dto.request.AdminGrantSubscriptionRequest;
 import com.movie.userservice.dto.request.AdminPlanUpsertRequest;
+import com.movie.userservice.dto.request.PlanFeatureAssignmentRequest;
 import com.movie.userservice.dto.response.AdminBillingStatsResponse;
 import com.movie.userservice.dto.response.AdminPaymentResponse;
 import com.movie.userservice.dto.response.AdminPlanResponse;
 import com.movie.userservice.dto.response.AdminSubscriptionResponse;
+import com.movie.userservice.dto.response.PlanFeatureResponse;
+import com.movie.userservice.dto.response.PlanFeatureValueResponse;
 import com.movie.userservice.entity.PaymentTransaction;
+import com.movie.userservice.entity.PlanFeature;
 import com.movie.userservice.entity.SubscriptionPlan;
+import com.movie.userservice.entity.SubscriptionPlanFeature;
 import com.movie.userservice.entity.UserProfile;
 import com.movie.userservice.entity.UserSubscription;
+import com.movie.userservice.enums.FeatureValueType;
 import com.movie.userservice.enums.PaymentStatus;
 import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.PaymentTransactionRepository;
+import com.movie.userservice.repository.PlanFeatureRepository;
+import com.movie.userservice.repository.SubscriptionPlanFeatureRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
 import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
 import com.movie.userservice.service.AdminBillingService;
 import com.movie.userservice.service.AuditService;
 import com.movie.userservice.util.JwtUserContext;
+import com.movie.userservice.util.PlanFeatureMapper;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +51,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,11 +67,12 @@ public class AdminBillingServiceImpl implements AdminBillingService {
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final SubscriptionPlanRepository planRepository;
+    private final PlanFeatureRepository featureRepository;
+    private final SubscriptionPlanFeatureRepository planFeatureRepository;
     private final UserSubscriptionRepository subscriptionRepository;
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final UserProfileRepository userProfileRepository;
     private final AuditService auditService;
-    private final ObjectMapper objectMapper;
 
     @Override
     public AdminBillingStatsResponse getStats() {
@@ -203,7 +211,7 @@ public class AdminBillingServiceImpl implements AdminBillingService {
 
     @Override
     public List<AdminPlanResponse> listPlans() {
-        return planRepository.findAllByOrderByDisplayOrderAsc().stream()
+        return planRepository.findAllWithFeaturesOrderByDisplayOrderAsc().stream()
                 .map(this::toPlanResponse)
                 .toList();
     }
@@ -211,29 +219,37 @@ public class AdminBillingServiceImpl implements AdminBillingService {
     @Override
     @Transactional
     public AdminPlanResponse createPlan(AdminPlanUpsertRequest request) {
-        if (planRepository.findBySlug(request.getSlug().trim().toLowerCase(Locale.ROOT)).isPresent()) {
+        validateRequiredForCreate(request);
+        String slug = request.getSlug().trim().toLowerCase(Locale.ROOT);
+        if (planRepository.findBySlug(slug).isPresent()) {
             throw new AppException(ErrorCode.PLAN_SLUG_EXISTS);
         }
-        SubscriptionPlan plan = applyPlanFields(new SubscriptionPlan(), request);
+        SubscriptionPlan plan = new SubscriptionPlan();
+        applyPlanCreateFields(plan, request);
         plan = planRepository.save(plan);
         audit("BILLING_PLAN_CREATE", "SubscriptionPlan", plan.getId().toString(),
                 "Created plan " + plan.getSlug());
-        return toPlanResponse(plan);
+        return toPlanResponse(planRepository.findWithFeaturesById(plan.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.PLAN_NOT_FOUND)));
     }
 
     @Override
     @Transactional
     public AdminPlanResponse updatePlan(UUID planId, AdminPlanUpsertRequest request) {
-        SubscriptionPlan plan = planRepository.findById(planId)
+        SubscriptionPlan plan = planRepository.findWithFeaturesById(planId)
                 .orElseThrow(() -> new AppException(ErrorCode.PLAN_NOT_FOUND));
-        String slug = request.getSlug().trim().toLowerCase(Locale.ROOT);
-        if (planRepository.existsBySlugAndIdNot(slug, planId)) {
-            throw new AppException(ErrorCode.PLAN_SLUG_EXISTS);
+        if (request.getSlug() != null && !request.getSlug().isBlank()) {
+            String slug = request.getSlug().trim().toLowerCase(Locale.ROOT);
+            if (planRepository.existsBySlugAndIdNot(slug, planId)) {
+                throw new AppException(ErrorCode.PLAN_SLUG_EXISTS);
+            }
         }
-        applyPlanFields(plan, request);
+        patchPlanFields(plan, request);
         plan = planRepository.save(plan);
-        audit("BILLING_PLAN_UPDATE", "SubscriptionPlan", planId.toString(), "Updated plan " + slug);
-        return toPlanResponse(plan);
+        audit("BILLING_PLAN_UPDATE", "SubscriptionPlan", planId.toString(),
+                "Patched plan " + plan.getSlug());
+        return toPlanResponse(planRepository.findWithFeaturesById(plan.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.PLAN_NOT_FOUND)));
     }
 
     @Override
@@ -245,7 +261,79 @@ public class AdminBillingServiceImpl implements AdminBillingService {
         plan = planRepository.save(plan);
         audit("BILLING_PLAN_ACTIVE", "SubscriptionPlan", planId.toString(),
                 "isActive=" + active);
-        return toPlanResponse(plan);
+        return toPlanResponse(planRepository.findWithFeaturesById(plan.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.PLAN_NOT_FOUND)));
+    }
+
+    @Override
+    public List<PlanFeatureResponse> listFeatures() {
+        return featureRepository.findAllByOrderByDisplayOrderAsc().stream()
+                .map(this::toFeatureResponse)
+                .toList();
+    }
+
+    @Override
+    public PlanFeatureResponse getFeature(UUID featureId) {
+        return featureRepository.findById(featureId)
+                .map(this::toFeatureResponse)
+                .orElseThrow(() -> new AppException(ErrorCode.FEATURE_NOT_FOUND));
+    }
+
+    @Override
+    @Transactional
+    public PlanFeatureResponse createFeature(AdminFeatureUpsertRequest request) {
+        if (request.getCode() == null || request.getCode().isBlank()) {
+            throw new IllegalArgumentException("code is required");
+        }
+        if (request.getName() == null || request.getName().isBlank()) {
+            throw new IllegalArgumentException("name is required");
+        }
+        String code = request.getCode().trim().toUpperCase(Locale.ROOT);
+        if (featureRepository.existsByCode(code)) {
+            throw new AppException(ErrorCode.FEATURE_CODE_EXISTS);
+        }
+        PlanFeature feature = applyFeatureCreateFields(new PlanFeature(), request, code);
+        feature = featureRepository.save(feature);
+        audit("BILLING_FEATURE_CREATE", "PlanFeature", feature.getId().toString(),
+                "Created feature " + feature.getCode());
+        return toFeatureResponse(feature);
+    }
+
+    @Override
+    @Transactional
+    public PlanFeatureResponse updateFeature(UUID featureId, AdminFeatureUpsertRequest request) {
+        PlanFeature feature = featureRepository.findById(featureId)
+                .orElseThrow(() -> new AppException(ErrorCode.FEATURE_NOT_FOUND));
+        patchFeatureFields(feature, request);
+        feature = featureRepository.save(feature);
+        audit("BILLING_FEATURE_UPDATE", "PlanFeature", featureId.toString(),
+                "Updated feature " + feature.getCode());
+        return toFeatureResponse(feature);
+    }
+
+    @Override
+    @Transactional
+    public PlanFeatureResponse setFeatureActive(UUID featureId, boolean active) {
+        PlanFeature feature = featureRepository.findById(featureId)
+                .orElseThrow(() -> new AppException(ErrorCode.FEATURE_NOT_FOUND));
+        feature.setActive(active);
+        feature = featureRepository.save(feature);
+        audit("BILLING_FEATURE_ACTIVE", "PlanFeature", featureId.toString(),
+                "isActive=" + active);
+        return toFeatureResponse(feature);
+    }
+
+    @Override
+    @Transactional
+    public void deleteFeature(UUID featureId) {
+        PlanFeature feature = featureRepository.findById(featureId)
+                .orElseThrow(() -> new AppException(ErrorCode.FEATURE_NOT_FOUND));
+        if (planFeatureRepository.existsByFeatureId(featureId)) {
+            throw new AppException(ErrorCode.FEATURE_IN_USE);
+        }
+        featureRepository.delete(feature);
+        audit("BILLING_FEATURE_DELETE", "PlanFeature", featureId.toString(),
+                "Deleted feature " + feature.getCode());
     }
 
     @Override
@@ -471,19 +559,190 @@ public class AdminBillingServiceImpl implements AdminBillingService {
 
     // ----------------- helpers -----------------
 
-    private SubscriptionPlan applyPlanFields(SubscriptionPlan plan, AdminPlanUpsertRequest request) {
+    private void validateRequiredForCreate(AdminPlanUpsertRequest request) {
+        if (request.getName() == null || request.getName().isBlank()) {
+            throw new IllegalArgumentException("name is required");
+        }
+        if (request.getSlug() == null || request.getSlug().isBlank()) {
+            throw new IllegalArgumentException("slug is required");
+        }
+        if (request.getTier() == null) {
+            throw new IllegalArgumentException("tier is required");
+        }
+        if (request.getDurationMonths() == null || request.getDurationMonths() < 1) {
+            throw new IllegalArgumentException("duration_months must be >= 1");
+        }
+        if (request.getPrice() == null || request.getPrice().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("price is required and must be >= 0");
+        }
+    }
+
+    /** Full write used by create. */
+    private void applyPlanCreateFields(SubscriptionPlan plan, AdminPlanUpsertRequest request) {
         plan.setName(request.getName().trim());
         plan.setSlug(request.getSlug().trim().toLowerCase(Locale.ROOT));
+        plan.setTier(request.getTier());
         plan.setDurationMonths(request.getDurationMonths());
         plan.setPrice(request.getPrice());
         plan.setOriginalPrice(request.getOriginalPrice());
         plan.setCurrency(request.getCurrency() == null || request.getCurrency().isBlank()
                 ? "VND" : request.getCurrency().trim().toUpperCase(Locale.ROOT));
         plan.setDescription(request.getDescription());
-        plan.setFeatures(serializeFeatures(request.getFeatures()));
+        plan.setPurchasable(request.getIsPurchasable() == null || Boolean.TRUE.equals(request.getIsPurchasable()));
         plan.setActive(request.getIsActive() == null || Boolean.TRUE.equals(request.getIsActive()));
         plan.setDisplayOrder(request.getDisplayOrder() == null ? 0 : request.getDisplayOrder());
-        return plan;
+        syncPlanFeatures(plan, request.getFeatures() == null ? List.of() : request.getFeatures());
+    }
+
+    /** Partial update: only overwrite fields that are explicitly provided. */
+    private void patchPlanFields(SubscriptionPlan plan, AdminPlanUpsertRequest request) {
+        if (request.getName() != null && !request.getName().isBlank()) {
+            plan.setName(request.getName().trim());
+        }
+        if (request.getSlug() != null && !request.getSlug().isBlank()) {
+            plan.setSlug(request.getSlug().trim().toLowerCase(Locale.ROOT));
+        }
+        if (request.getTier() != null) {
+            plan.setTier(request.getTier());
+        }
+        if (request.getDurationMonths() != null) {
+            if (request.getDurationMonths() < 1) {
+                throw new IllegalArgumentException("duration_months must be >= 1");
+            }
+            plan.setDurationMonths(request.getDurationMonths());
+        }
+        if (request.getPrice() != null) {
+            if (request.getPrice().compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("price must be >= 0");
+            }
+            plan.setPrice(request.getPrice());
+        }
+        if (request.getOriginalPrice() != null) {
+            plan.setOriginalPrice(request.getOriginalPrice());
+        }
+        if (request.getCurrency() != null && !request.getCurrency().isBlank()) {
+            plan.setCurrency(request.getCurrency().trim().toUpperCase(Locale.ROOT));
+        }
+        if (request.getDescription() != null) {
+            plan.setDescription(request.getDescription());
+        }
+        if (request.getIsPurchasable() != null) {
+            plan.setPurchasable(request.getIsPurchasable());
+        }
+        if (request.getIsActive() != null) {
+            plan.setActive(request.getIsActive());
+        }
+        if (request.getDisplayOrder() != null) {
+            plan.setDisplayOrder(request.getDisplayOrder());
+        }
+        // null features => keep existing; empty list => clear all
+        if (request.getFeatures() != null) {
+            syncPlanFeatures(plan, request.getFeatures());
+        }
+    }
+
+    /**
+     * Sync plan↔feature links in place.
+     * Removals are deleted explicitly so unchecked features are actually dropped from DB.
+     */
+    private void syncPlanFeatures(SubscriptionPlan plan, List<PlanFeatureAssignmentRequest> assignments) {
+        Map<UUID, String> desired = new java.util.LinkedHashMap<>();
+        for (PlanFeatureAssignmentRequest assignment : assignments) {
+            PlanFeature feature = resolveFeature(assignment);
+            String value = assignment.getValue() == null ? "" : assignment.getValue().trim();
+            if (value.isBlank()) {
+                throw new IllegalArgumentException("Feature value is required for " + feature.getCode());
+            }
+            desired.put(feature.getId(), value);
+        }
+
+        List<SubscriptionPlanFeature> existing = new ArrayList<>(
+                plan.getPlanFeatures() == null ? List.of() : plan.getPlanFeatures());
+        List<SubscriptionPlanFeature> toRemove = new ArrayList<>();
+
+        for (SubscriptionPlanFeature link : existing) {
+            if (link.getFeature() == null || link.getFeature().getId() == null) {
+                toRemove.add(link);
+                continue;
+            }
+            UUID featureId = link.getFeature().getId();
+            if (!desired.containsKey(featureId)) {
+                toRemove.add(link);
+            } else {
+                String nextValue = desired.remove(featureId);
+                if (!nextValue.equals(link.getValue())) {
+                    link.setValue(nextValue);
+                }
+            }
+        }
+
+        if (!toRemove.isEmpty()) {
+            plan.getPlanFeatures().removeAll(toRemove);
+            planFeatureRepository.deleteAll(toRemove);
+            planFeatureRepository.flush();
+        }
+
+        for (Map.Entry<UUID, String> entry : desired.entrySet()) {
+            PlanFeature feature = featureRepository.findById(entry.getKey())
+                    .orElseThrow(() -> new AppException(ErrorCode.FEATURE_NOT_FOUND));
+            SubscriptionPlanFeature link = SubscriptionPlanFeature.builder()
+                    .feature(feature)
+                    .value(entry.getValue())
+                    .build();
+            plan.addPlanFeature(link);
+        }
+    }
+
+    private PlanFeature resolveFeature(PlanFeatureAssignmentRequest assignment) {
+        if (assignment.getFeatureCode() != null && !assignment.getFeatureCode().isBlank()) {
+            return featureRepository.findByCode(assignment.getFeatureCode().trim().toUpperCase(Locale.ROOT))
+                    .orElseThrow(() -> new AppException(ErrorCode.FEATURE_NOT_FOUND));
+        }
+        if (assignment.getFeatureId() != null && !assignment.getFeatureId().isBlank()) {
+            try {
+                UUID id = UUID.fromString(assignment.getFeatureId().trim());
+                return featureRepository.findById(id)
+                        .orElseThrow(() -> new AppException(ErrorCode.FEATURE_NOT_FOUND));
+            } catch (IllegalArgumentException e) {
+                throw new AppException(ErrorCode.FEATURE_NOT_FOUND);
+            }
+        }
+        throw new AppException(ErrorCode.FEATURE_NOT_FOUND);
+    }
+
+    private PlanFeature applyFeatureCreateFields(PlanFeature feature, AdminFeatureUpsertRequest request, String code) {
+        feature.setCode(code);
+        feature.setName(request.getName().trim());
+        feature.setDescription(request.getDescription());
+        feature.setValueType(request.getValueType() == null ? FeatureValueType.BOOLEAN : request.getValueType());
+        feature.setDisplayOrder(request.getDisplayOrder() == null ? 0 : request.getDisplayOrder());
+        feature.setActive(request.getIsActive() == null || Boolean.TRUE.equals(request.getIsActive()));
+        return feature;
+    }
+
+    private void patchFeatureFields(PlanFeature feature, AdminFeatureUpsertRequest request) {
+        if (request.getCode() != null && !request.getCode().isBlank()) {
+            String code = request.getCode().trim().toUpperCase(Locale.ROOT);
+            if (featureRepository.existsByCodeAndIdNot(code, feature.getId())) {
+                throw new AppException(ErrorCode.FEATURE_CODE_EXISTS);
+            }
+            feature.setCode(code);
+        }
+        if (request.getName() != null && !request.getName().isBlank()) {
+            feature.setName(request.getName().trim());
+        }
+        if (request.getDescription() != null) {
+            feature.setDescription(request.getDescription());
+        }
+        if (request.getValueType() != null) {
+            feature.setValueType(request.getValueType());
+        }
+        if (request.getDisplayOrder() != null) {
+            feature.setDisplayOrder(request.getDisplayOrder());
+        }
+        if (request.getIsActive() != null) {
+            feature.setActive(request.getIsActive());
+        }
     }
 
     private UUID resolveUserId(UUID userId, String email) {
@@ -534,21 +793,39 @@ public class AdminBillingServiceImpl implements AdminBillingService {
     }
 
     private AdminPlanResponse toPlanResponse(SubscriptionPlan plan) {
+        List<PlanFeatureValueResponse> features = PlanFeatureMapper.toFeatureValues(plan);
         return AdminPlanResponse.builder()
                 .id(plan.getId().toString())
                 .name(plan.getName())
                 .slug(plan.getSlug())
+                .tier(plan.getTier())
                 .durationMonths(plan.getDurationMonths())
                 .price(plan.getPrice())
                 .originalPrice(plan.getOriginalPrice())
                 .currency(plan.getCurrency())
                 .description(plan.getDescription())
-                .features(parseFeatures(plan.getFeatures()))
+                .features(features)
+                .featureLabels(PlanFeatureMapper.toFeatureLabels(features))
+                .isPurchasable(plan.isPurchasable())
                 .isActive(plan.isActive())
                 .displayOrder(plan.getDisplayOrder())
                 .discountPercent(calcDiscount(plan.getOriginalPrice(), plan.getPrice()))
                 .createdAt(format(plan.getCreatedAt()))
                 .updatedAt(format(plan.getUpdatedAt()))
+                .build();
+    }
+
+    private PlanFeatureResponse toFeatureResponse(PlanFeature feature) {
+        return PlanFeatureResponse.builder()
+                .id(feature.getId().toString())
+                .code(feature.getCode())
+                .name(feature.getName())
+                .description(feature.getDescription())
+                .valueType(feature.getValueType())
+                .displayOrder(feature.getDisplayOrder())
+                .isActive(feature.isActive())
+                .createdAt(format(feature.getCreatedAt()))
+                .updatedAt(format(feature.getUpdatedAt()))
                 .build();
     }
 
@@ -606,28 +883,6 @@ public class AdminBillingServiceImpl implements AdminBillingService {
                 .multiply(BigDecimal.valueOf(100))
                 .divide(original, 0, RoundingMode.HALF_UP)
                 .intValue();
-    }
-
-    private List<String> parseFeatures(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return Collections.emptyList();
-        }
-        try {
-            return objectMapper.readValue(raw, new TypeReference<List<String>>() {});
-        } catch (Exception e) {
-            return Collections.emptyList();
-        }
-    }
-
-    private String serializeFeatures(List<String> features) {
-        if (features == null) {
-            return "[]";
-        }
-        try {
-            return objectMapper.writeValueAsString(features);
-        } catch (Exception e) {
-            return "[]";
-        }
     }
 
     private String format(LocalDateTime value) {

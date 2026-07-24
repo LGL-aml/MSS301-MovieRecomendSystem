@@ -1,5 +1,6 @@
 package com.movie.userservice.service.impl;
 
+import com.movie.userservice.constant.PlanFeatureCodes;
 import com.movie.userservice.dto.request.DeviceRegisterRequest;
 import com.movie.userservice.dto.response.DeviceListResponse;
 import com.movie.userservice.dto.response.UserDeviceResponse;
@@ -7,8 +8,10 @@ import com.movie.userservice.entity.SubscriptionPlan;
 import com.movie.userservice.entity.UserDevice;
 import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.enums.NotificationType;
+import com.movie.userservice.enums.PlanTier;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
+import com.movie.userservice.repository.SubscriptionPlanFeatureRepository;
 import com.movie.userservice.repository.UserDeviceRepository;
 import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
@@ -55,6 +58,7 @@ public class UserDeviceServiceImpl implements UserDeviceService {
     private final UserDeviceRepository deviceRepository;
     private final UserProfileRepository userProfileRepository;
     private final UserSubscriptionRepository subscriptionRepository;
+    private final SubscriptionPlanFeatureRepository planFeatureRepository;
     private final NotificationService notificationService;
 
     /**
@@ -367,22 +371,20 @@ public class UserDeviceServiceImpl implements UserDeviceService {
     }
 
     /**
-     * Free → 1, VIP → 3, Premium → 5. Resolved from active plan slug
-     * ({@code premium-*}, {@code vip-*}); no active plan means Free.
+     * Resolve max devices from plan feature MAX_DEVICES when present;
+     * otherwise fall back to tier defaults (Free=1, VIP=3, Premium=5).
      */
     @Override
     public int resolveMaxDevices(UUID accountId) {
         return findActivePlan(accountId)
-                .map(SubscriptionPlan::getSlug)
-                .map(UserDeviceServiceImpl::maxDevicesForPlanSlug)
+                .map(this::maxDevicesForPlan)
                 .orElse(FREE_MAX_DEVICES);
     }
 
     @Override
     public String resolvePlanTier(UUID accountId) {
         return findActivePlan(accountId)
-                .map(SubscriptionPlan::getSlug)
-                .map(UserDeviceServiceImpl::tierForPlanSlug)
+                .map(this::tierForPlan)
                 .orElse("FREE");
     }
 
@@ -390,6 +392,31 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         return subscriptionRepository
                 .findEffectiveSubscription(accountId, LocalDateTime.now())
                 .map(UserSubscription::getPlan);
+    }
+
+    private int maxDevicesForPlan(SubscriptionPlan plan) {
+        if (plan.getId() != null) {
+            Optional<String> configured = planFeatureRepository
+                    .findValueByPlanIdAndFeatureCode(plan.getId(), PlanFeatureCodes.MAX_DEVICES);
+            if (configured.isPresent()) {
+                try {
+                    int value = Integer.parseInt(configured.get().trim());
+                    if (value > 0) {
+                        return value;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // fall through to tier defaults
+                }
+            }
+        }
+        return maxDevicesForPlanSlug(plan.getSlug());
+    }
+
+    private String tierForPlan(SubscriptionPlan plan) {
+        if (plan.getTier() != null) {
+            return plan.getTier().name();
+        }
+        return tierForPlanSlug(plan.getSlug());
     }
 
     static int maxDevicesForPlanSlug(String slug) {
@@ -412,12 +439,12 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         }
         String normalized = slug.toLowerCase(Locale.ROOT);
         if (normalized.startsWith("premium")) {
-            return "PREMIUM";
+            return PlanTier.PREMIUM.name();
         }
         if (normalized.startsWith("vip")) {
-            return "VIP";
+            return PlanTier.VIP.name();
         }
-        return "FREE";
+        return PlanTier.FREE.name();
     }
 
     private void notifyNewDevice(UUID accountId, String deviceName) {

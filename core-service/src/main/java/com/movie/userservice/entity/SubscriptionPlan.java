@@ -1,10 +1,16 @@
 package com.movie.userservice.entity;
 
+import com.movie.userservice.enums.PlanTier;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,6 +22,10 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -37,6 +47,12 @@ public class SubscriptionPlan {
     @Column(nullable = false, unique = true, length = 50)
     private String slug;
 
+    /** Logical tier for comparison / entitlement grouping (FREE / VIP / PREMIUM). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'VIP'")
+    @Builder.Default
+    private PlanTier tier = PlanTier.VIP;
+
     @Column(name = "duration_months", nullable = false)
     private Integer durationMonths;
 
@@ -53,9 +69,12 @@ public class SubscriptionPlan {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    /** JSON array of feature strings, e.g. ["HD Quality", "No Ads", "Offline Download"] */
-    @Column(columnDefinition = "TEXT")
-    private String features;
+    /**
+     * When false, plan is shown for comparison (e.g. Free) but cannot be purchased.
+     */
+    @Column(name = "is_purchasable", nullable = false, columnDefinition = "boolean default true")
+    @Builder.Default
+    private boolean isPurchasable = true;
 
     @Column(name = "is_active", nullable = false, columnDefinition = "boolean default true")
     @Builder.Default
@@ -65,6 +84,15 @@ public class SubscriptionPlan {
     @Builder.Default
     private Integer displayOrder = 0;
 
+    @OneToMany(mappedBy = "plan", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<SubscriptionPlanFeature> planFeatures = new ArrayList<>();
+
+    /** Movies this plan is allowed to unlock (N-N). Inverse side of Movie.allowedPlans. */
+    @ManyToMany(mappedBy = "allowedPlans")
+    @Builder.Default
+    private Set<Movie> movies = new HashSet<>();
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
@@ -72,4 +100,13 @@ public class SubscriptionPlan {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    public void clearPlanFeatures() {
+        planFeatures.clear();
+    }
+
+    public void addPlanFeature(SubscriptionPlanFeature planFeature) {
+        planFeatures.add(planFeature);
+        planFeature.setPlan(this);
+    }
 }

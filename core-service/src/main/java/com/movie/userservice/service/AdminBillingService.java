@@ -1,12 +1,14 @@
 package com.movie.userservice.service;
 
 import com.movie.userservice.dto.request.AdminExtendSubscriptionRequest;
+import com.movie.userservice.dto.request.AdminFeatureUpsertRequest;
 import com.movie.userservice.dto.request.AdminGrantSubscriptionRequest;
 import com.movie.userservice.dto.request.AdminPlanUpsertRequest;
 import com.movie.userservice.dto.response.AdminBillingStatsResponse;
 import com.movie.userservice.dto.response.AdminPaymentResponse;
 import com.movie.userservice.dto.response.AdminPlanResponse;
 import com.movie.userservice.dto.response.AdminSubscriptionResponse;
+import com.movie.userservice.dto.response.PlanFeatureResponse;
 import com.movie.userservice.enums.PaymentStatus;
 import com.movie.userservice.enums.SubscriptionStatus;
 import org.springframework.data.domain.Page;
@@ -26,6 +28,18 @@ public interface AdminBillingService {
     AdminPlanResponse updatePlan(UUID planId, AdminPlanUpsertRequest request);
 
     AdminPlanResponse setPlanActive(UUID planId, boolean active);
+
+    List<PlanFeatureResponse> listFeatures();
+
+    PlanFeatureResponse getFeature(UUID featureId);
+
+    PlanFeatureResponse createFeature(AdminFeatureUpsertRequest request);
+
+    PlanFeatureResponse updateFeature(UUID featureId, AdminFeatureUpsertRequest request);
+
+    PlanFeatureResponse setFeatureActive(UUID featureId, boolean active);
+
+    void deleteFeature(UUID featureId);
 
     Page<AdminSubscriptionResponse> listSubscriptions(
             SubscriptionStatus status, UUID planId, String keyword, Pageable pageable);
