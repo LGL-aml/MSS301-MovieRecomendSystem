@@ -100,10 +100,8 @@ public class StreamTokenServiceImpl implements StreamTokenService {
             return null;
         }
 
-
-        ottStore.remove(token);
-
         if (System.currentTimeMillis() > info.expiresAt()) {
+            ottStore.remove(token);
             log.warn("OTT token {} has expired", token);
             return null;
         }
