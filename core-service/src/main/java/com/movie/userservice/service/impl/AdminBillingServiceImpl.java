@@ -3,6 +3,7 @@ package com.movie.userservice.service.impl;
 import com.movie.userservice.dto.request.AdminExtendSubscriptionRequest;
 import com.movie.userservice.dto.request.AdminFeatureUpsertRequest;
 import com.movie.userservice.dto.request.AdminGrantSubscriptionRequest;
+import com.movie.userservice.dto.request.AdminPlanPriceUpsertRequest;
 import com.movie.userservice.dto.request.AdminPlanUpsertRequest;
 import com.movie.userservice.dto.request.PlanFeatureAssignmentRequest;
 import com.movie.userservice.dto.response.AdminBillingStatsResponse;
@@ -11,10 +12,12 @@ import com.movie.userservice.dto.response.AdminPlanResponse;
 import com.movie.userservice.dto.response.AdminSubscriptionResponse;
 import com.movie.userservice.dto.response.PlanFeatureResponse;
 import com.movie.userservice.dto.response.PlanFeatureValueResponse;
+import com.movie.userservice.dto.response.SubscriptionPlanPriceResponse;
 import com.movie.userservice.entity.PaymentTransaction;
 import com.movie.userservice.entity.PlanFeature;
 import com.movie.userservice.entity.SubscriptionPlan;
 import com.movie.userservice.entity.SubscriptionPlanFeature;
+import com.movie.userservice.entity.SubscriptionPlanPrice;
 import com.movie.userservice.entity.UserProfile;
 import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.enums.FeatureValueType;
@@ -25,6 +28,7 @@ import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.PaymentTransactionRepository;
 import com.movie.userservice.repository.PlanFeatureRepository;
 import com.movie.userservice.repository.SubscriptionPlanFeatureRepository;
+import com.movie.userservice.repository.SubscriptionPlanPriceRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
 import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
@@ -68,6 +72,7 @@ public class AdminBillingServiceImpl implements AdminBillingService {
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final SubscriptionPlanRepository planRepository;
+    private final SubscriptionPlanPriceRepository priceRepository;
     private final PlanFeatureRepository featureRepository;
     private final SubscriptionPlanFeatureRepository planFeatureRepository;
     private final UserSubscriptionRepository subscriptionRepository;
@@ -105,16 +110,27 @@ public class AdminBillingServiceImpl implements AdminBillingService {
         Map<UUID, SubscriptionPlan> plansById = planRepository.findAll().stream()
                 .collect(Collectors.toMap(SubscriptionPlan::getId, Function.identity()));
 
-        // Approx MRR: for each ACTIVE sub, allocate plan.price / durationMonths
+        // Approx MRR: for each ACTIVE sub, allocate paid amount / durationMonths
         BigDecimal approxMrr = BigDecimal.ZERO;
         for (UserSubscription sub : subscriptionRepository.findAllByStatus(SubscriptionStatus.ACTIVE)) {
-            SubscriptionPlan plan = sub.getPlan();
-            if (plan == null || plan.getPrice() == null || plan.getDurationMonths() == null
-                    || plan.getDurationMonths() <= 0) {
+            int months = sub.getDurationMonths() != null && sub.getDurationMonths() > 0
+                    ? sub.getDurationMonths()
+                    : 1;
+            BigDecimal amount = null;
+            if (sub.getPaymentTransactionId() != null) {
+                amount = paymentTransactionRepository.findById(sub.getPaymentTransactionId())
+                        .map(PaymentTransaction::getAmount)
+                        .orElse(null);
+            }
+            if (amount == null && sub.getPriceId() != null) {
+                amount = priceRepository.findById(sub.getPriceId())
+                        .map(SubscriptionPlanPrice::getPrice)
+                        .orElse(null);
+            }
+            if (amount == null || amount.signum() <= 0) {
                 continue;
             }
-            approxMrr = approxMrr.add(plan.getPrice()
-                    .divide(BigDecimal.valueOf(plan.getDurationMonths()), 0, RoundingMode.HALF_UP));
+            approxMrr = approxMrr.add(amount.divide(BigDecimal.valueOf(months), 0, RoundingMode.HALF_UP));
         }
 
         // Daily series — fill missing days with 0
@@ -443,13 +459,17 @@ public class AdminBillingServiceImpl implements AdminBillingService {
                 });
 
         LocalDateTime start = LocalDateTime.now();
+        int durationMonths = request.getDurationMonths() != null && request.getDurationMonths() > 0
+                ? request.getDurationMonths()
+                : 1;
         LocalDateTime end = request.getDays() != null
                 ? start.plusDays(request.getDays())
-                : start.plusMonths(plan.getDurationMonths());
+                : start.plusMonths(durationMonths);
 
         UserSubscription sub = UserSubscription.builder()
                 .userId(userId)
                 .plan(plan)
+                .durationMonths(durationMonths)
                 .status(SubscriptionStatus.ACTIVE)
                 .startDate(start)
                 .endDate(end)
@@ -569,12 +589,6 @@ public class AdminBillingServiceImpl implements AdminBillingService {
         if (request.getTier() == null) {
             throw new IllegalArgumentException("tier is required");
         }
-        if (request.getDurationMonths() == null || request.getDurationMonths() < 1) {
-            throw new IllegalArgumentException("duration_months must be >= 1");
-        }
-        if (request.getPrice() == null || request.getPrice().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("price is required and must be >= 0");
-        }
     }
 
     /** Full write used by create. */
@@ -582,16 +596,12 @@ public class AdminBillingServiceImpl implements AdminBillingService {
         plan.setName(request.getName().trim());
         plan.setSlug(request.getSlug().trim().toLowerCase(Locale.ROOT));
         plan.setTier(request.getTier());
-        plan.setDurationMonths(request.getDurationMonths());
-        plan.setPrice(request.getPrice());
-        plan.setOriginalPrice(request.getOriginalPrice());
-        plan.setCurrency(request.getCurrency() == null || request.getCurrency().isBlank()
-                ? "VND" : request.getCurrency().trim().toUpperCase(Locale.ROOT));
         plan.setDescription(request.getDescription());
         plan.setPurchasable(request.getIsPurchasable() == null || Boolean.TRUE.equals(request.getIsPurchasable()));
         plan.setActive(request.getIsActive() == null || Boolean.TRUE.equals(request.getIsActive()));
         plan.setDisplayOrder(request.getDisplayOrder() == null ? 0 : request.getDisplayOrder());
         syncPlanFeatures(plan, request.getFeatures() == null ? List.of() : request.getFeatures());
+        syncPlanPrices(plan, request.getPrices() == null ? List.of() : request.getPrices());
     }
 
     /** Partial update: only overwrite fields that are explicitly provided. */
@@ -609,24 +619,6 @@ public class AdminBillingServiceImpl implements AdminBillingService {
             }
             plan.setTier(request.getTier());
         }
-        if (request.getDurationMonths() != null) {
-            if (request.getDurationMonths() < 1) {
-                throw new IllegalArgumentException("duration_months must be >= 1");
-            }
-            plan.setDurationMonths(request.getDurationMonths());
-        }
-        if (request.getPrice() != null) {
-            if (request.getPrice().compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException("price must be >= 0");
-            }
-            plan.setPrice(request.getPrice());
-        }
-        if (request.getOriginalPrice() != null) {
-            plan.setOriginalPrice(request.getOriginalPrice());
-        }
-        if (request.getCurrency() != null && !request.getCurrency().isBlank()) {
-            plan.setCurrency(request.getCurrency().trim().toUpperCase(Locale.ROOT));
-        }
         if (request.getDescription() != null) {
             plan.setDescription(request.getDescription());
         }
@@ -642,6 +634,89 @@ public class AdminBillingServiceImpl implements AdminBillingService {
         // null features => keep existing; empty list => clear all
         if (request.getFeatures() != null) {
             syncPlanFeatures(plan, request.getFeatures());
+        }
+        if (request.getPrices() != null) {
+            syncPlanPrices(plan, request.getPrices());
+        }
+    }
+
+    /**
+     * Sync selling options. Items with id update existing rows; without id create new ones.
+     * Existing prices omitted from the payload are left untouched (not deleted) to preserve history.
+     */
+    private void syncPlanPrices(SubscriptionPlan plan, List<AdminPlanPriceUpsertRequest> requests) {
+        for (AdminPlanPriceUpsertRequest req : requests) {
+            if (req.getId() != null && !req.getId().isBlank()) {
+                UUID priceId;
+                try {
+                    priceId = UUID.fromString(req.getId().trim());
+                } catch (IllegalArgumentException e) {
+                    throw new AppException(ErrorCode.PLAN_PRICE_NOT_FOUND);
+                }
+                SubscriptionPlanPrice existing = priceRepository.findById(priceId)
+                        .orElseThrow(() -> new AppException(ErrorCode.PLAN_PRICE_NOT_FOUND));
+                if (!existing.getPlan().getId().equals(plan.getId())) {
+                    throw new AppException(ErrorCode.PLAN_PRICE_NOT_FOUND);
+                }
+                patchPriceFields(existing, req, plan.getId());
+            } else {
+                if (req.getDurationMonths() == null || req.getDurationMonths() < 1) {
+                    throw new IllegalArgumentException("duration_months must be >= 1");
+                }
+                if (req.getPrice() == null || req.getPrice().compareTo(BigDecimal.ZERO) < 0) {
+                    throw new IllegalArgumentException("price is required and must be >= 0");
+                }
+                if (priceRepository.findByPlanIdAndDurationMonths(plan.getId(), req.getDurationMonths()).isPresent()) {
+                    throw new IllegalArgumentException(
+                            "Price for " + req.getDurationMonths() + " months already exists on this plan");
+                }
+                SubscriptionPlanPrice created = SubscriptionPlanPrice.builder()
+                        .durationMonths(req.getDurationMonths())
+                        .price(req.getPrice())
+                        .originalPrice(req.getOriginalPrice())
+                        .discountPercent(req.getDiscountPercent() != null
+                                ? req.getDiscountPercent()
+                                : calcDiscount(req.getOriginalPrice(), req.getPrice()))
+                        .currency(req.getCurrency() == null || req.getCurrency().isBlank()
+                                ? "VND" : req.getCurrency().trim().toUpperCase(Locale.ROOT))
+                        .isActive(req.getIsActive() == null || Boolean.TRUE.equals(req.getIsActive()))
+                        .build();
+                plan.addPrice(created);
+            }
+        }
+    }
+
+    private void patchPriceFields(SubscriptionPlanPrice price, AdminPlanPriceUpsertRequest req, UUID planId) {
+        if (req.getDurationMonths() != null) {
+            if (req.getDurationMonths() < 1) {
+                throw new IllegalArgumentException("duration_months must be >= 1");
+            }
+            if (priceRepository.existsByPlanIdAndDurationMonthsAndIdNot(
+                    planId, req.getDurationMonths(), price.getId())) {
+                throw new IllegalArgumentException(
+                        "Price for " + req.getDurationMonths() + " months already exists on this plan");
+            }
+            price.setDurationMonths(req.getDurationMonths());
+        }
+        if (req.getPrice() != null) {
+            if (req.getPrice().compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("price must be >= 0");
+            }
+            price.setPrice(req.getPrice());
+        }
+        if (req.getOriginalPrice() != null) {
+            price.setOriginalPrice(req.getOriginalPrice());
+        }
+        if (req.getDiscountPercent() != null) {
+            price.setDiscountPercent(req.getDiscountPercent());
+        } else if (req.getPrice() != null || req.getOriginalPrice() != null) {
+            price.setDiscountPercent(calcDiscount(price.getOriginalPrice(), price.getPrice()));
+        }
+        if (req.getCurrency() != null && !req.getCurrency().isBlank()) {
+            price.setCurrency(req.getCurrency().trim().toUpperCase(Locale.ROOT));
+        }
+        if (req.getIsActive() != null) {
+            price.setActive(req.getIsActive());
         }
     }
 
@@ -798,24 +873,42 @@ public class AdminBillingServiceImpl implements AdminBillingService {
 
     private AdminPlanResponse toPlanResponse(SubscriptionPlan plan) {
         List<PlanFeatureValueResponse> features = PlanFeatureMapper.toFeatureValues(plan);
+        List<SubscriptionPlanPriceResponse> prices = (plan.getPrices() == null
+                ? java.util.Set.<SubscriptionPlanPrice>of()
+                : plan.getPrices()).stream()
+                .sorted(java.util.Comparator.comparing(SubscriptionPlanPrice::getDurationMonths,
+                        java.util.Comparator.nullsLast(Integer::compareTo)))
+                .map(this::toPriceResponse)
+                .toList();
         return AdminPlanResponse.builder()
                 .id(plan.getId().toString())
                 .name(plan.getName())
                 .slug(plan.getSlug())
                 .tier(plan.getTier())
-                .durationMonths(plan.getDurationMonths())
-                .price(plan.getPrice())
-                .originalPrice(plan.getOriginalPrice())
-                .currency(plan.getCurrency())
                 .description(plan.getDescription())
                 .features(features)
                 .featureLabels(PlanFeatureMapper.toFeatureLabels(features))
+                .prices(prices)
                 .isPurchasable(plan.isPurchasable())
                 .isActive(plan.isActive())
                 .displayOrder(plan.getDisplayOrder())
-                .discountPercent(calcDiscount(plan.getOriginalPrice(), plan.getPrice()))
                 .createdAt(format(plan.getCreatedAt()))
                 .updatedAt(format(plan.getUpdatedAt()))
+                .build();
+    }
+
+    private SubscriptionPlanPriceResponse toPriceResponse(SubscriptionPlanPrice price) {
+        Integer discount = price.getDiscountPercent() != null
+                ? price.getDiscountPercent()
+                : calcDiscount(price.getOriginalPrice(), price.getPrice());
+        return SubscriptionPlanPriceResponse.builder()
+                .id(price.getId().toString())
+                .durationMonths(price.getDurationMonths())
+                .price(price.getPrice())
+                .originalPrice(price.getOriginalPrice())
+                .currency(price.getCurrency())
+                .discountPercent(discount)
+                .isActive(price.isActive())
                 .build();
     }
 

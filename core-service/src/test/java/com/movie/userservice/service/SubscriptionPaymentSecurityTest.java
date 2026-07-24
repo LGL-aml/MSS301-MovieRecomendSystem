@@ -5,11 +5,13 @@ import com.movie.userservice.dto.request.SubscribeRequest;
 import com.movie.userservice.dto.response.PaymentInitResponse;
 import com.movie.userservice.entity.PaymentTransaction;
 import com.movie.userservice.entity.SubscriptionPlan;
+import com.movie.userservice.entity.SubscriptionPlanPrice;
 import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.enums.PaymentStatus;
 import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.repository.PaymentTransactionRepository;
+import com.movie.userservice.repository.SubscriptionPlanPriceRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
 import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
@@ -40,6 +42,8 @@ class SubscriptionPaymentSecurityTest {
     @Mock
     private SubscriptionPlanRepository planRepository;
     @Mock
+    private SubscriptionPlanPriceRepository priceRepository;
+    @Mock
     private UserProfileRepository userProfileRepository;
     @Mock
     private UserSubscriptionRepository subscriptionRepository;
@@ -57,11 +61,13 @@ class SubscriptionPaymentSecurityTest {
     private SubscriptionServiceImpl service;
     private UUID userId;
     private UUID planId;
+    private UUID priceId;
 
     @BeforeEach
     void setUp() {
         service = new SubscriptionServiceImpl(
                 planRepository,
+                priceRepository,
                 userProfileRepository,
                 subscriptionRepository,
                 paymentTransactionRepository,
@@ -75,20 +81,31 @@ class SubscriptionPaymentSecurityTest {
 
         userId = UUID.randomUUID();
         planId = UUID.randomUUID();
+        priceId = UUID.randomUUID();
+    }
+
+    private SubscriptionPlanPrice activePrice() {
+        SubscriptionPlan plan = SubscriptionPlan.builder()
+                .id(planId)
+                .name("Premium")
+                .slug("premium")
+                .isActive(true)
+                .isPurchasable(true)
+                .build();
+        return SubscriptionPlanPrice.builder()
+                .id(priceId)
+                .plan(plan)
+                .durationMonths(1)
+                .price(BigDecimal.valueOf(79000))
+                .currency("VND")
+                .isActive(true)
+                .build();
     }
 
     @Test
     void subscribeUsesServerConfiguredProvider() {
         when(subscriptionRepository.lockAllByUserId(userId)).thenReturn(List.of());
-        when(planRepository.findById(planId)).thenReturn(Optional.of(SubscriptionPlan.builder()
-                .id(planId)
-                .name("Gói 1 Tháng")
-                .slug("premium-1-month")
-                .durationMonths(1)
-                .price(BigDecimal.valueOf(79000))
-                .currency("VND")
-                .isActive(true)
-                .build()));
+        when(priceRepository.findWithPlanById(priceId)).thenReturn(Optional.of(activePrice()));
         when(stripePaymentService.getPaymentMethod()).thenReturn("STRIPE");
         when(stripePaymentService.createPayment(any())).thenReturn(
                 PaymentInitResponse.builder()
@@ -97,12 +114,14 @@ class SubscriptionPaymentSecurityTest {
                         .paymentMethod("STRIPE")
                         .build());
 
-        service.subscribe(userId, SubscribeRequest.builder().planId(planId).build());
+        service.subscribe(userId, SubscribeRequest.builder().priceId(priceId).build());
 
         ArgumentCaptor<PaymentTransaction> transaction =
                 ArgumentCaptor.forClass(PaymentTransaction.class);
         verify(paymentTransactionRepository).save(transaction.capture());
         assertEquals("STRIPE", transaction.getValue().getPaymentMethod());
+        assertEquals(priceId, transaction.getValue().getPriceId());
+        assertEquals(planId, transaction.getValue().getPlanId());
         verify(stripePaymentService).createPayment(transaction.getValue());
         verify(mockPaymentService, never()).createPayment(any());
     }
@@ -111,21 +130,13 @@ class SubscriptionPaymentSecurityTest {
     void mockProviderFailsClosedWhenDisabled() {
         ReflectionTestUtils.setField(service, "configuredPaymentProvider", "MOCK");
         when(subscriptionRepository.lockAllByUserId(userId)).thenReturn(List.of());
-        when(planRepository.findById(planId)).thenReturn(Optional.of(SubscriptionPlan.builder()
-                .id(planId)
-                .name("Gói 1 Tháng")
-                .slug("premium-1-month")
-                .durationMonths(1)
-                .price(BigDecimal.valueOf(79000))
-                .currency("VND")
-                .isActive(true)
-                .build()));
+        when(priceRepository.findWithPlanById(priceId)).thenReturn(Optional.of(activePrice()));
 
         assertThrows(
                 AppException.class,
                 () -> service.subscribe(
                         userId,
-                        SubscribeRequest.builder().planId(planId).build()));
+                        SubscribeRequest.builder().priceId(priceId).build()));
 
         verify(stripePaymentService, never()).createPayment(any());
         verify(mockPaymentService, never()).createPayment(any());
@@ -138,6 +149,7 @@ class SubscriptionPaymentSecurityTest {
                 .id(transactionId)
                 .userId(userId)
                 .planId(planId)
+                .priceId(priceId)
                 .orderCode("SUB-secure-order")
                 .amount(BigDecimal.valueOf(79000))
                 .currency("VND")
@@ -146,17 +158,16 @@ class SubscriptionPaymentSecurityTest {
                 .build();
         SubscriptionPlan plan = SubscriptionPlan.builder()
                 .id(planId)
-                .name("Gói 1 Tháng")
-                .slug("1-month")
-                .durationMonths(1)
-                .price(BigDecimal.valueOf(79000))
-                .currency("VND")
+                .name("Premium")
+                .slug("premium")
                 .isActive(true)
                 .build();
         UserSubscription pending = UserSubscription.builder()
                 .id(UUID.randomUUID())
                 .userId(userId)
                 .plan(plan)
+                .priceId(priceId)
+                .durationMonths(1)
                 .paymentTransactionId(transactionId)
                 .status(SubscriptionStatus.PENDING)
                 .build();
@@ -176,7 +187,6 @@ class SubscriptionPaymentSecurityTest {
         assertEquals(PaymentStatus.SUCCESS, transaction.getStatus());
         assertEquals("pi_test_secure", transaction.getGatewayTransactionId());
         assertEquals(SubscriptionStatus.ACTIVE, pending.getStatus());
-        // No payment mandate is stored, so activation never opts the user into automatic charging.
         assertEquals(false, pending.isAutoRenew());
         verify(paymentTransactionRepository).save(transaction);
         verify(subscriptionRepository).save(pending);
@@ -188,6 +198,7 @@ class SubscriptionPaymentSecurityTest {
                 .id(UUID.randomUUID())
                 .userId(userId)
                 .planId(planId)
+                .priceId(priceId)
                 .orderCode("SUB-mismatch")
                 .amount(BigDecimal.valueOf(79000))
                 .currency("VND")
@@ -212,8 +223,8 @@ class SubscriptionPaymentSecurityTest {
     void cancelSetsAutoRenewFalseAndKeepsActiveUntilEndDate() {
         SubscriptionPlan plan = SubscriptionPlan.builder()
                 .id(planId)
-                .name("Gói 1 Tháng")
-                .slug("premium-1-month")
+                .name("Premium")
+                .slug("premium")
                 .build();
         UserSubscription activeSub = UserSubscription.builder()
                 .id(UUID.randomUUID())
@@ -241,8 +252,8 @@ class SubscriptionPaymentSecurityTest {
     void setAutoRenewCanBeToggledToTrueOrFalse() {
         SubscriptionPlan plan = SubscriptionPlan.builder()
                 .id(planId)
-                .name("Gói 1 Tháng")
-                .slug("premium-1-month")
+                .name("Premium")
+                .slug("premium")
                 .build();
         UserSubscription activeSub = UserSubscription.builder()
                 .id(UUID.randomUUID())

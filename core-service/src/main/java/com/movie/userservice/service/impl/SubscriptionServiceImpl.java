@@ -5,10 +5,12 @@ import com.movie.userservice.dto.request.PaymentCallbackRequest;
 import com.movie.userservice.dto.request.SubscribeRequest;
 import com.movie.userservice.dto.response.PaymentHistoryResponse;
 import com.movie.userservice.dto.response.PaymentInitResponse;
+import com.movie.userservice.dto.response.SubscriptionPlanPriceResponse;
 import com.movie.userservice.dto.response.SubscriptionPlanResponse;
 import com.movie.userservice.dto.response.UserSubscriptionResponse;
 import com.movie.userservice.entity.PaymentTransaction;
 import com.movie.userservice.entity.SubscriptionPlan;
+import com.movie.userservice.entity.SubscriptionPlanPrice;
 import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.enums.NotificationType;
 import com.movie.userservice.enums.PaymentStatus;
@@ -16,6 +18,7 @@ import com.movie.userservice.enums.SubscriptionStatus;
 import com.movie.userservice.exception.AppException;
 import com.movie.userservice.exception.ErrorCode;
 import com.movie.userservice.repository.PaymentTransactionRepository;
+import com.movie.userservice.repository.SubscriptionPlanPriceRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
 import com.movie.userservice.repository.UserProfileRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
@@ -49,6 +52,7 @@ import java.util.UUID;
 public class SubscriptionServiceImpl implements SubscriptionService {
 
     private final SubscriptionPlanRepository planRepository;
+    private final SubscriptionPlanPriceRepository priceRepository;
     private final UserProfileRepository userProfileRepository;
     private final UserSubscriptionRepository subscriptionRepository;
     private final PaymentTransactionRepository paymentTransactionRepository;
@@ -124,19 +128,24 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         }
         pending.forEach(this::expireAbandonedPendingSubscription);
 
-        SubscriptionPlan plan = planRepository.findById(request.getPlanId())
-                .filter(SubscriptionPlan::isActive)
-                .filter(SubscriptionPlan::isPurchasable)
-                .orElseThrow(() -> new AppException(ErrorCode.PLAN_NOT_FOUND));
+        SubscriptionPlanPrice planPrice = priceRepository.findWithPlanById(request.getPriceId())
+                .filter(SubscriptionPlanPrice::isActive)
+                .orElseThrow(() -> new AppException(ErrorCode.PLAN_PRICE_NOT_FOUND));
+
+        SubscriptionPlan plan = planPrice.getPlan();
+        if (plan == null || !plan.isActive() || !plan.isPurchasable()) {
+            throw new AppException(ErrorCode.PLAN_NOT_FOUND);
+        }
 
         String orderCode = "SUB-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
         String paymentMethod = resolvePaymentMethod(request.getPaymentMethod());
         PaymentTransaction transaction = PaymentTransaction.builder()
                 .userId(userId)
                 .planId(plan.getId())
+                .priceId(planPrice.getId())
                 .orderCode(orderCode)
-                .amount(plan.getPrice())
-                .currency(plan.getCurrency())
+                .amount(planPrice.getPrice())
+                .currency(planPrice.getCurrency())
                 .paymentMethod(paymentMethod)
                 .status(PaymentStatus.PENDING)
                 .build();
@@ -146,9 +155,11 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         UserSubscription subscription = UserSubscription.builder()
                 .userId(userId)
                 .plan(plan)
+                .priceId(planPrice.getId())
+                .durationMonths(planPrice.getDurationMonths())
                 .status(SubscriptionStatus.PENDING)
                 .startDate(now)
-                .endDate(now.plusMonths(plan.getDurationMonths()))
+                .endDate(now.plusMonths(planPrice.getDurationMonths()))
                 // No payment mandate is stored, so nothing can be charged automatically.
                 .autoRenew(false)
                 .paymentTransactionId(transaction.getId())
@@ -156,7 +167,8 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         subscriptionRepository.save(subscription);
 
-        log.info("Created subscription order {} for user {} with plan {}", orderCode, userId, plan.getName());
+        log.info("Created subscription order {} for user {} with plan {} / price {}m",
+                orderCode, userId, plan.getName(), planPrice.getDurationMonths());
 
         PaymentService selectedPaymentService = getPaymentService(paymentMethod);
         return selectedPaymentService.createPayment(transaction);
@@ -320,6 +332,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         LocalDateTime now = LocalDateTime.now();
         SubscriptionPlan newPlan = subscription.getPlan();
+        int durationMonths = resolveDurationMonths(subscription);
         int newRank = tierRank(newPlan);
 
         // Business rules against every live (not yet ended) ACTIVE subscription:
@@ -339,7 +352,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                     chainStart = live.getEndDate();
                 }
             } else {
-                creditDays += remainingValueInDaysOf(live, newPlan, now);
+                creditDays += remainingValueInDaysOf(live, subscription, transaction, now);
                 StatusTransition.assertAllowed(live.getStatus(), SubscriptionStatus.CANCELLED);
                 live.setStatus(SubscriptionStatus.CANCELLED);
                 live.setAutoRenew(false);
@@ -350,7 +363,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         subscription.setStatus(SubscriptionStatus.ACTIVE);
         subscription.setStartDate(chainStart);
-        subscription.setEndDate(chainStart.plusMonths(newPlan.getDurationMonths()).plusDays(creditDays));
+        subscription.setEndDate(chainStart.plusMonths(durationMonths).plusDays(creditDays));
         subscription.setAutoRenew(false);
         subscriptionRepository.save(subscription);
 
@@ -391,13 +404,23 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
     /**
      * Converts what's left of an old (lower-tier) subscription into whole days on the new plan,
-     * pro-rated by price-per-day of each plan. Never negative; 0 when prices are missing.
+     * pro-rated by price-per-day of each purchase. Never negative; 0 when prices are missing.
      */
-    private long remainingValueInDaysOf(UserSubscription old, SubscriptionPlan newPlan, LocalDateTime now) {
-        SubscriptionPlan oldPlan = old.getPlan();
-        if (oldPlan == null || oldPlan.getPrice() == null || newPlan.getPrice() == null
-                || oldPlan.getDurationMonths() == null || newPlan.getDurationMonths() == null
-                || oldPlan.getPrice().signum() <= 0 || newPlan.getPrice().signum() <= 0) {
+    private long remainingValueInDaysOf(
+            UserSubscription old,
+            UserSubscription newSub,
+            PaymentTransaction newTx,
+            LocalDateTime now) {
+        int oldMonths = resolveDurationMonths(old);
+        int newMonths = resolveDurationMonths(newSub);
+        BigDecimal oldPrice = resolvePaidAmount(old);
+        BigDecimal newPrice = newTx != null && newTx.getAmount() != null
+                ? newTx.getAmount()
+                : resolvePaidAmount(newSub);
+
+        if (oldMonths <= 0 || newMonths <= 0
+                || oldPrice == null || newPrice == null
+                || oldPrice.signum() <= 0 || newPrice.signum() <= 0) {
             return 0;
         }
         LocalDateTime from = old.getStartDate() != null && old.getStartDate().isAfter(now)
@@ -407,13 +430,42 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         if (remainingDays <= 0) {
             return 0;
         }
-        BigDecimal oldPerDay = oldPlan.getPrice()
-                .divide(BigDecimal.valueOf(oldPlan.getDurationMonths() * 30L), 6, RoundingMode.HALF_UP);
-        BigDecimal newPerDay = newPlan.getPrice()
-                .divide(BigDecimal.valueOf(newPlan.getDurationMonths() * 30L), 6, RoundingMode.HALF_UP);
+        BigDecimal oldPerDay = oldPrice
+                .divide(BigDecimal.valueOf(oldMonths * 30L), 6, RoundingMode.HALF_UP);
+        BigDecimal newPerDay = newPrice
+                .divide(BigDecimal.valueOf(newMonths * 30L), 6, RoundingMode.HALF_UP);
         return oldPerDay.multiply(BigDecimal.valueOf(remainingDays))
                 .divide(newPerDay, 0, RoundingMode.DOWN)
                 .longValue();
+    }
+
+    private int resolveDurationMonths(UserSubscription sub) {
+        if (sub.getDurationMonths() != null && sub.getDurationMonths() > 0) {
+            return sub.getDurationMonths();
+        }
+        if (sub.getPriceId() != null) {
+            return priceRepository.findById(sub.getPriceId())
+                    .map(SubscriptionPlanPrice::getDurationMonths)
+                    .orElse(1);
+        }
+        return 1;
+    }
+
+    private BigDecimal resolvePaidAmount(UserSubscription sub) {
+        if (sub.getPaymentTransactionId() != null) {
+            BigDecimal fromTx = paymentTransactionRepository.findById(sub.getPaymentTransactionId())
+                    .map(PaymentTransaction::getAmount)
+                    .orElse(null);
+            if (fromTx != null) {
+                return fromTx;
+            }
+        }
+        if (sub.getPriceId() != null) {
+            return priceRepository.findById(sub.getPriceId())
+                    .map(SubscriptionPlanPrice::getPrice)
+                    .orElse(null);
+        }
+        return null;
     }
 
     private void failPendingPayment(PaymentTransaction transaction) {
@@ -467,30 +519,48 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
     private SubscriptionPlanResponse toPlanResponse(SubscriptionPlan plan) {
         var featureValues = com.movie.userservice.util.PlanFeatureMapper.toFeatureValues(plan);
-        Integer discountPercent = null;
-        if (plan.getOriginalPrice() != null && plan.getOriginalPrice().compareTo(BigDecimal.ZERO) > 0
-                && plan.getPrice().compareTo(plan.getOriginalPrice()) < 0) {
-            discountPercent = plan.getOriginalPrice().subtract(plan.getPrice())
-                    .multiply(BigDecimal.valueOf(100))
-                    .divide(plan.getOriginalPrice(), 0, RoundingMode.HALF_UP)
-                    .intValue();
-        }
+        List<SubscriptionPlanPriceResponse> prices = (plan.getPrices() == null
+                ? java.util.Set.<SubscriptionPlanPrice>of()
+                : plan.getPrices()).stream()
+                .filter(SubscriptionPlanPrice::isActive)
+                .sorted(java.util.Comparator.comparing(SubscriptionPlanPrice::getDurationMonths,
+                        java.util.Comparator.nullsLast(Integer::compareTo)))
+                .map(this::toPriceResponse)
+                .toList();
 
         return SubscriptionPlanResponse.builder()
                 .id(plan.getId().toString())
                 .name(plan.getName())
                 .slug(plan.getSlug())
                 .tier(plan.getTier())
-                .durationMonths(plan.getDurationMonths())
-                .price(plan.getPrice())
-                .originalPrice(plan.getOriginalPrice())
-                .currency(plan.getCurrency())
                 .description(plan.getDescription())
                 .features(featureValues)
                 .featureLabels(com.movie.userservice.util.PlanFeatureMapper.toFeatureLabels(featureValues))
+                .prices(prices)
                 .isPurchasable(plan.isPurchasable())
                 .displayOrder(plan.getDisplayOrder())
+                .build();
+    }
+
+    private SubscriptionPlanPriceResponse toPriceResponse(SubscriptionPlanPrice price) {
+        Integer discountPercent = price.getDiscountPercent();
+        if (discountPercent == null
+                && price.getOriginalPrice() != null
+                && price.getOriginalPrice().compareTo(BigDecimal.ZERO) > 0
+                && price.getPrice().compareTo(price.getOriginalPrice()) < 0) {
+            discountPercent = price.getOriginalPrice().subtract(price.getPrice())
+                    .multiply(BigDecimal.valueOf(100))
+                    .divide(price.getOriginalPrice(), 0, RoundingMode.HALF_UP)
+                    .intValue();
+        }
+        return SubscriptionPlanPriceResponse.builder()
+                .id(price.getId().toString())
+                .durationMonths(price.getDurationMonths())
+                .price(price.getPrice())
+                .originalPrice(price.getOriginalPrice())
+                .currency(price.getCurrency())
                 .discountPercent(discountPercent)
+                .isActive(price.isActive())
                 .build();
     }
 

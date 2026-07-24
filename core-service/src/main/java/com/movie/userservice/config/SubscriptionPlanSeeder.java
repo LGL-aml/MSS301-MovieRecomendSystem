@@ -1,13 +1,19 @@
 package com.movie.userservice.config;
 
 import com.movie.userservice.constant.PlanFeatureCodes;
+import com.movie.userservice.entity.PaymentTransaction;
 import com.movie.userservice.entity.PlanFeature;
 import com.movie.userservice.entity.SubscriptionPlan;
 import com.movie.userservice.entity.SubscriptionPlanFeature;
+import com.movie.userservice.entity.SubscriptionPlanPrice;
+import com.movie.userservice.entity.UserSubscription;
 import com.movie.userservice.enums.FeatureValueType;
 import com.movie.userservice.enums.PlanTier;
+import com.movie.userservice.repository.PaymentTransactionRepository;
 import com.movie.userservice.repository.PlanFeatureRepository;
+import com.movie.userservice.repository.SubscriptionPlanPriceRepository;
 import com.movie.userservice.repository.SubscriptionPlanRepository;
+import com.movie.userservice.repository.UserSubscriptionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -17,14 +23,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
- * Seeds feature catalog + default plans (including Free) and plan↔feature values.
+ * Seeds feature catalog + product plans (Free / VIP / Premium) and independent price options.
  * Existing rows are never overwritten so admin edits survive restarts.
+ * Legacy duration-as-plan rows (vip-1-month, …) are consolidated into product + price.
  */
 @Component
 @Order(1)
@@ -33,7 +42,10 @@ import java.util.Map;
 public class SubscriptionPlanSeeder implements ApplicationRunner {
 
     private final SubscriptionPlanRepository planRepository;
+    private final SubscriptionPlanPriceRepository priceRepository;
     private final PlanFeatureRepository featureRepository;
+    private final UserSubscriptionRepository subscriptionRepository;
+    private final PaymentTransactionRepository paymentTransactionRepository;
 
     private record FeatureSeed(
             String code,
@@ -43,18 +55,23 @@ public class SubscriptionPlanSeeder implements ApplicationRunner {
             int displayOrder
     ) {}
 
+    private record PriceSeed(
+            int durationMonths,
+            long price,
+            long originalPrice,
+            Integer discountPercent
+    ) {}
+
     private record PlanSeed(
             String name,
             String slug,
             PlanTier tier,
-            int durationMonths,
-            long price,
-            long originalPrice,
             String description,
             int displayOrder,
             boolean active,
             boolean purchasable,
-            Map<String, String> featureValues
+            Map<String, String> featureValues,
+            List<PriceSeed> prices
     ) {}
 
     private static final List<FeatureSeed> FEATURES = List.of(
@@ -118,29 +135,59 @@ public class SubscriptionPlanSeeder implements ApplicationRunner {
     }
 
     private static final List<PlanSeed> PLANS = List.of(
-            new PlanSeed("Free", "free", PlanTier.FREE, 1, 0, 0,
+            new PlanSeed("Free", "free", PlanTier.FREE,
                     "Gói miễn phí — xem thử phim bộ (tối đa 2 tập), có quảng cáo",
-                    1, true, false, freeFeatures()),
-            new PlanSeed("VIP 1 Tháng", "vip-1-month", PlanTier.VIP, 1, 39_000, 39_000,
-                    "Gói VIP theo tháng", 10, true, true, vipFeatures()),
-            new PlanSeed("VIP 6 Tháng", "vip-6-months", PlanTier.VIP, 6, 210_600, 234_000,
-                    "Gói VIP 6 tháng — tiết kiệm 10%", 11, true, true, vipFeatures()),
-            new PlanSeed("VIP 1 Năm", "vip-1-year", PlanTier.VIP, 12, 374_400, 468_000,
-                    "Gói VIP 12 tháng — tiết kiệm 20%", 12, true, true, vipFeatures()),
-            new PlanSeed("Premium 1 Tháng", "premium-1-month", PlanTier.PREMIUM, 1, 69_000, 69_000,
-                    "Gói Premium theo tháng — kho phim đầy đủ", 20, true, true, premiumFeatures()),
-            new PlanSeed("Premium 6 Tháng", "premium-6-months", PlanTier.PREMIUM, 6, 372_600, 414_000,
-                    "Gói Premium 6 tháng — tiết kiệm 10%", 21, true, true, premiumFeatures()),
-            new PlanSeed("Premium 1 Năm", "premium-1-year", PlanTier.PREMIUM, 12, 662_400, 828_000,
-                    "Gói Premium 12 tháng — tiết kiệm 20%", 22, true, true, premiumFeatures())
+                    1, true, false, freeFeatures(), List.of()),
+            new PlanSeed("VIP", "vip", PlanTier.VIP,
+                    "Gói VIP — Full HD, không quảng cáo, 3 thiết bị",
+                    10, true, true, vipFeatures(), List.of(
+                    new PriceSeed(1, 39_000, 39_000, null),
+                    new PriceSeed(6, 210_600, 234_000, 10),
+                    new PriceSeed(12, 374_400, 468_000, 20)
+            )),
+            new PlanSeed("Premium", "premium", PlanTier.PREMIUM,
+                    "Gói Premium — kho phim đầy đủ, 5 thiết bị",
+                    20, true, true, premiumFeatures(), List.of(
+                    new PriceSeed(1, 69_000, 69_000, null),
+                    new PriceSeed(6, 372_600, 414_000, 10),
+                    new PriceSeed(12, 662_400, 828_000, 20)
+            ))
+    );
+
+    private static final Map<String, String> LEGACY_SLUG_TO_PRODUCT = Map.ofEntries(
+            Map.entry("vip-1-month", "vip"),
+            Map.entry("vip-6-months", "vip"),
+            Map.entry("vip-1-year", "vip"),
+            Map.entry("premium-1-month", "premium"),
+            Map.entry("premium-6-months", "premium"),
+            Map.entry("premium-1-year", "premium"),
+            Map.entry("1-month", "premium"),
+            Map.entry("3-months", "premium"),
+            Map.entry("6-months", "premium"),
+            Map.entry("1-year", "premium")
+    );
+
+    private static final Map<String, Integer> LEGACY_SLUG_TO_MONTHS = Map.ofEntries(
+            Map.entry("vip-1-month", 1),
+            Map.entry("vip-6-months", 6),
+            Map.entry("vip-1-year", 12),
+            Map.entry("premium-1-month", 1),
+            Map.entry("premium-6-months", 6),
+            Map.entry("premium-1-year", 12),
+            Map.entry("1-month", 1),
+            Map.entry("3-months", 3),
+            Map.entry("6-months", 6),
+            Map.entry("1-year", 12)
     );
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
         Map<String, PlanFeature> featuresByCode = seedFeatures();
+        Map<String, SubscriptionPlan> productsBySlug = new LinkedHashMap<>();
         int createdPlans = 0;
         int linkedFeatures = 0;
+        int createdPrices = 0;
 
         for (PlanSeed seed : PLANS) {
             SubscriptionPlan plan = planRepository.findBySlug(seed.slug()).orElse(null);
@@ -149,19 +196,14 @@ public class SubscriptionPlanSeeder implements ApplicationRunner {
                 plan.setName(seed.name());
                 plan.setSlug(seed.slug());
                 plan.setTier(seed.tier());
-                plan.setDurationMonths(seed.durationMonths());
-                plan.setPrice(BigDecimal.valueOf(seed.price()));
-                plan.setOriginalPrice(BigDecimal.valueOf(seed.originalPrice()));
-                plan.setCurrency("VND");
                 plan.setDescription(seed.description());
                 plan.setActive(seed.active());
                 plan.setPurchasable(seed.purchasable());
                 plan.setDisplayOrder(seed.displayOrder());
                 plan = planRepository.save(plan);
                 createdPlans++;
-                log.info("Seeded subscription plan {}", seed.slug());
+                log.info("Seeded subscription plan product {}", seed.slug());
             } else {
-                // Backfill / correct tier & purchasable for rows created before this redesign
                 boolean dirty = false;
                 PlanTier expectedTier = inferTier(plan.getSlug(), seed.tier());
                 if (plan.getTier() == null || plan.getTier() != expectedTier) {
@@ -179,9 +221,14 @@ public class SubscriptionPlanSeeder implements ApplicationRunner {
             }
 
             linkedFeatures += ensurePlanFeatures(plan, seed.featureValues(), featuresByCode);
+            createdPrices += ensurePrices(plan, seed.prices());
+            productsBySlug.put(seed.slug(), plan);
         }
 
-        log.info("Subscription seed complete ({} new plans, {} feature links).", createdPlans, linkedFeatures);
+        consolidateLegacyPlans(productsBySlug);
+
+        log.info("Subscription seed complete ({} new plans, {} feature links, {} prices).",
+                createdPlans, linkedFeatures, createdPrices);
     }
 
     private Map<String, PlanFeature> seedFeatures() {
@@ -210,7 +257,6 @@ public class SubscriptionPlanSeeder implements ApplicationRunner {
             Map<String, String> values,
             Map<String, PlanFeature> featuresByCode) {
         int created = 0;
-        // Reload with collection if needed
         SubscriptionPlan managed = planRepository.findWithFeaturesById(plan.getId()).orElse(plan);
         for (Map.Entry<String, String> entry : values.entrySet()) {
             PlanFeature feature = featuresByCode.get(entry.getKey());
@@ -234,6 +280,96 @@ public class SubscriptionPlanSeeder implements ApplicationRunner {
             planRepository.save(managed);
         }
         return created;
+    }
+
+    private int ensurePrices(SubscriptionPlan plan, List<PriceSeed> seeds) {
+        int created = 0;
+        for (PriceSeed seed : seeds) {
+            Optional<SubscriptionPlanPrice> existing =
+                    priceRepository.findByPlanIdAndDurationMonths(plan.getId(), seed.durationMonths());
+            if (existing.isPresent()) {
+                continue;
+            }
+            SubscriptionPlanPrice price = SubscriptionPlanPrice.builder()
+                    .durationMonths(seed.durationMonths())
+                    .price(BigDecimal.valueOf(seed.price()))
+                    .originalPrice(BigDecimal.valueOf(seed.originalPrice()))
+                    .discountPercent(seed.discountPercent() != null
+                            ? seed.discountPercent()
+                            : calcDiscount(seed.originalPrice(), seed.price()))
+                    .currency("VND")
+                    .isActive(true)
+                    .build();
+            plan.addPrice(price);
+            created++;
+            log.info("Seeded price {} months for plan {}", seed.durationMonths(), plan.getSlug());
+        }
+        if (created > 0) {
+            planRepository.save(plan);
+        }
+        return created;
+    }
+
+    private void consolidateLegacyPlans(Map<String, SubscriptionPlan> productsBySlug) {
+        for (SubscriptionPlan legacy : planRepository.findAll()) {
+            String slug = legacy.getSlug() == null ? "" : legacy.getSlug().toLowerCase(Locale.ROOT);
+            if (!LEGACY_SLUG_TO_PRODUCT.containsKey(slug)) {
+                continue;
+            }
+            String productSlug = LEGACY_SLUG_TO_PRODUCT.get(slug);
+            Integer months = LEGACY_SLUG_TO_MONTHS.get(slug);
+            SubscriptionPlan product = productsBySlug.get(productSlug);
+            if (product == null || months == null) {
+                continue;
+            }
+
+            SubscriptionPlanPrice price = priceRepository
+                    .findByPlanIdAndDurationMonths(product.getId(), months)
+                    .orElse(null);
+            if (price == null) {
+                continue;
+            }
+
+            for (UserSubscription sub : subscriptionRepository.findAll()) {
+                if (sub.getPlan() != null && legacy.getId().equals(sub.getPlan().getId())) {
+                    sub.setPlan(product);
+                    if (sub.getDurationMonths() == null) {
+                        sub.setDurationMonths(months);
+                    }
+                    if (sub.getPriceId() == null) {
+                        sub.setPriceId(price.getId());
+                    }
+                    subscriptionRepository.save(sub);
+                }
+            }
+
+            for (PaymentTransaction tx : paymentTransactionRepository.findAll()) {
+                if (legacy.getId().equals(tx.getPlanId())) {
+                    tx.setPlanId(product.getId());
+                    if (tx.getPriceId() == null) {
+                        tx.setPriceId(price.getId());
+                    }
+                    paymentTransactionRepository.save(tx);
+                }
+            }
+
+            if (legacy.isActive()) {
+                legacy.setActive(false);
+                legacy.setPurchasable(false);
+                planRepository.save(legacy);
+                log.info("Deactivated legacy duration-plan {} → product {}", slug, productSlug);
+            }
+        }
+    }
+
+    private static Integer calcDiscount(long original, long price) {
+        if (original <= 0 || price >= original) {
+            return null;
+        }
+        return BigDecimal.valueOf(original - price)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(original), 0, RoundingMode.HALF_UP)
+                .intValue();
     }
 
     private static PlanTier inferTier(String slug, PlanTier fallback) {

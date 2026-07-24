@@ -47,6 +47,17 @@ public class UserSubscription {
     @JoinColumn(name = "plan_id", nullable = false)
     private SubscriptionPlan plan;
 
+    /** Purchased selling option; null for admin grants / legacy rows. */
+    @Column(name = "price_id")
+    private UUID priceId;
+
+    /**
+     * Snapshot of purchased duration so entitlement length stays correct
+     * even if the catalog price is later edited or removed.
+     */
+    @Column(name = "duration_months")
+    private Integer durationMonths;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private SubscriptionStatus status;

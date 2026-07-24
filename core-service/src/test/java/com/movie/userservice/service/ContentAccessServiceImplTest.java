@@ -43,7 +43,7 @@ class ContentAccessServiceImplTest {
     void vipSubscriptionDoesNotUnlockPremiumContent() {
         Movie movie = premiumMovie();
         when(subscriptionRepository.findEffectiveSubscription(eq(userId), any()))
-                .thenReturn(Optional.of(subscription("vip-1-month", PlanTier.VIP)));
+                .thenReturn(Optional.of(subscription("vip", PlanTier.VIP)));
 
         assertFalse(service.canAccessEpisode(userId, movie, 0));
     }
@@ -52,7 +52,7 @@ class ContentAccessServiceImplTest {
     void premiumSubscriptionUnlocksPremiumContent() {
         Movie movie = premiumMovie();
         when(subscriptionRepository.findEffectiveSubscription(eq(userId), any()))
-                .thenReturn(Optional.of(subscription("premium-1-month", PlanTier.PREMIUM)));
+                .thenReturn(Optional.of(subscription("premium", PlanTier.PREMIUM)));
 
         assertTrue(service.canAccessEpisode(userId, movie, 0));
     }
@@ -61,7 +61,7 @@ class ContentAccessServiceImplTest {
     void premiumSubscriptionUnlocksVipContent() {
         Movie movie = Movie.builder().id(UUID.randomUUID()).premiumType(PremiumType.VIP).build();
         when(subscriptionRepository.findEffectiveSubscription(eq(userId), any()))
-                .thenReturn(Optional.of(subscription("premium-1-month", PlanTier.PREMIUM)));
+                .thenReturn(Optional.of(subscription("premium", PlanTier.PREMIUM)));
 
         assertTrue(service.canAccessEpisode(userId, movie, 0));
     }

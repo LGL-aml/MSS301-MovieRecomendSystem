@@ -19,15 +19,24 @@ public interface SubscriptionPlanRepository extends JpaRepository<SubscriptionPl
 
     List<SubscriptionPlan> findAllByOrderByDisplayOrderAsc();
 
-    @EntityGraph(attributePaths = {"planFeatures", "planFeatures.feature"})
+    @EntityGraph(attributePaths = {
+            "planFeatures", "planFeatures.feature",
+            "prices"
+    })
     @Query("select p from SubscriptionPlan p where p.isActive = true order by p.displayOrder asc")
     List<SubscriptionPlan> findAllActiveWithFeatures();
 
-    @EntityGraph(attributePaths = {"planFeatures", "planFeatures.feature"})
+    @EntityGraph(attributePaths = {
+            "planFeatures", "planFeatures.feature",
+            "prices"
+    })
     @Query("select p from SubscriptionPlan p order by p.displayOrder asc")
     List<SubscriptionPlan> findAllWithFeaturesOrderByDisplayOrderAsc();
 
-    @EntityGraph(attributePaths = {"planFeatures", "planFeatures.feature"})
+    @EntityGraph(attributePaths = {
+            "planFeatures", "planFeatures.feature",
+            "prices"
+    })
     @Query("select p from SubscriptionPlan p where p.id = :id")
     Optional<SubscriptionPlan> findWithFeaturesById(@Param("id") UUID id);
 

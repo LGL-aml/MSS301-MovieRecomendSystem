@@ -44,6 +44,10 @@ public class PaymentTransaction {
     @Column(name = "plan_id", nullable = false)
     private UUID planId;
 
+    /** Selling option purchased; null only for legacy rows. */
+    @Column(name = "price_id")
+    private UUID priceId;
+
     @Column(name = "order_code", nullable = false, unique = true, length = 100)
     private String orderCode;
 

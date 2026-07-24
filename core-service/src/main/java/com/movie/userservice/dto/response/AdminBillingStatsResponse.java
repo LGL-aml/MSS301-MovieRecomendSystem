@@ -55,7 +55,7 @@ public class AdminBillingStatsResponse {
 
     /**
      * Approximate monthly recurring revenue from active subscriptions
-     * (plan.price / durationMonths).
+     * Approx MRR from active subscriptions (paid amount / durationMonths).
      */
     @JsonProperty("approx_mrr")
     private BigDecimal approxMrr;
