@@ -32,7 +32,7 @@ public class CatalogDataSeeder implements CommandLineRunner {
             ),
             new ImageAsset(
                     "https://phimimg.com/upload/vod/20240822-1/97aa8ce6feea9737ac591a26a289b725.jpg",
-                    "https://phimimg.com/upload/vod/20240822-1/98b87edeb63d262313f864bc57df93d5.jpg"
+                    "https://phimimg.com/upload/vod/docker-compose down\n20240822-1/98b87edeb63d262313f864bc57df93d5.jpg"
             ),
             new ImageAsset(
                     "https://phimimg.com/upload/vod/20260423-1/1f987788a47a6b0e4ade3cff648b996a.jpg",
