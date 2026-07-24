@@ -35,6 +35,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -56,6 +57,9 @@ public class MovieProxyController {
 
     @Value("${app.stream.allowed-origins:http://localhost:3000,http://localhost:3001,http://localhost:8080,http://localhost:8081}")
     private List<String> allowedOrigins;
+
+    @Value("${app.media.cloudinary.cloud-name:}")
+    private String cloudName;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.ALWAYS)
@@ -109,13 +113,18 @@ public class MovieProxyController {
         String remoteBaseUrl = extractBaseUrl(targetM3u8Url);
         streamTokenService.registerSession(sessionId, remoteBaseUrl);
 
-        ResponseCookie cookie = ResponseCookie.from("streamSession", sessionId)
+        ResponseCookie.ResponseCookieBuilder cookieBuilder = ResponseCookie.from("streamSession", sessionId)
                 .httpOnly(true)
-                .secure(true) // SameSite=None requires Secure=true
-                .sameSite("None") // Allow cross-origin (e.g., localhost:3000 fetching from localhost:8080)
                 .path("/api/stream/")
-                .maxAge(3 * 3600)
-                .build();
+                .maxAge(3 * 3600);
+
+        if (cookieSecure) {
+            cookieBuilder.secure(true).sameSite("None"); // Cross-origin in production requires Secure=true
+        } else {
+            cookieBuilder.secure(false).sameSite("Lax"); // Local development (same-site cross-origin)
+        }
+
+        ResponseCookie cookie = cookieBuilder.build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
         log.info("Initialized protected watch session {}", sessionId);
@@ -151,7 +160,13 @@ public class MovieProxyController {
             cleanSubpath = cleanSubpath.substring(1);
         }
 
-        String targetUrl = remoteBaseUrl + cleanSubpath;
+        String targetUrl;
+        if (cloudName != null && !cloudName.isBlank() && cleanSubpath.startsWith(cloudName + "/")) {
+            targetUrl = "https://res.cloudinary.com/" + cleanSubpath;
+        } else {
+            targetUrl = remoteBaseUrl + cleanSubpath;
+        }
+
         String queryString = request.getQueryString();
         if (queryString != null && !queryString.isEmpty()) {
             targetUrl += "?" + queryString;
@@ -209,8 +224,6 @@ public class MovieProxyController {
             response.setStatus(remoteResponse.statusCode());
 
             remoteResponse.headers().firstValue("Content-Type").ifPresent(response::setContentType);
-            remoteResponse.headers().firstValue("Content-Length")
-                    .ifPresent(len -> response.setHeader("Content-Length", len));
             remoteResponse.headers().firstValue("Accept-Ranges")
                     .ifPresent(val -> response.setHeader("Accept-Ranges", val));
             remoteResponse.headers().firstValue("Content-Range")
@@ -218,10 +231,29 @@ public class MovieProxyController {
             remoteResponse.headers().firstValue("Content-Disposition")
                     .ifPresent(val -> response.setHeader("Content-Disposition", val));
 
-            try (InputStream in = remoteResponse.body();
-                    OutputStream out = response.getOutputStream()) {
-                if (in != null) {
-                    in.transferTo(out);
+            boolean isM3u8 = remoteResponse.headers().firstValue("Content-Type")
+                    .map(ct -> ct.toLowerCase().contains("mpegurl") || ct.toLowerCase().contains("m3u8") || targetUrl.contains(".m3u8"))
+                    .orElse(false);
+
+            if (isM3u8) {
+                try (InputStream in = remoteResponse.body();
+                     OutputStream out = response.getOutputStream()) {
+                    if (in != null) {
+                        String content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                        content = content.replaceAll("(?m)^/(?!/)", "/api/stream/");
+                        byte[] outBytes = content.getBytes(StandardCharsets.UTF_8);
+                        response.setContentLength(outBytes.length);
+                        out.write(outBytes);
+                    }
+                }
+            } else {
+                remoteResponse.headers().firstValue("Content-Length")
+                        .ifPresent(len -> response.setHeader("Content-Length", len));
+                try (InputStream in = remoteResponse.body();
+                     OutputStream out = response.getOutputStream()) {
+                    if (in != null) {
+                        in.transferTo(out);
+                    }
                 }
             }
         } catch (Exception e) {
