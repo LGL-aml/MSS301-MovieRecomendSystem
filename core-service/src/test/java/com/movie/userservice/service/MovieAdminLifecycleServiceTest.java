@@ -35,7 +35,6 @@ class MovieAdminLifecycleServiceTest {
     @Mock MovieCountryRepository movieCountryRepository;
     @Mock EpisodeRepository episodeRepository;
     @Mock ContentAccessService contentAccessService;
-    @Mock MoviePlanLinkService moviePlanLinkService;
     @Mock AuditService auditService;
     @Mock CloudinaryMediaService cloudinaryMediaService;
 

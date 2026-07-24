@@ -41,7 +41,13 @@ public enum ErrorCode {
     APPEAL_NOT_ALLOWED("Tài khoản hiện không thể gửi khiếu nại", HttpStatus.BAD_REQUEST),
     APPEAL_ALREADY_PENDING("Bạn đã gửi khiếu nại và đang chờ xử lý", HttpStatus.CONFLICT),
     APPEAL_NOT_FOUND("Không tìm thấy khiếu nại", HttpStatus.NOT_FOUND),
-    APPEAL_ALREADY_REVIEWED("Khiếu nại này đã được xử lý", HttpStatus.CONFLICT);
+    APPEAL_ALREADY_REVIEWED("Khiếu nại này đã được xử lý", HttpStatus.CONFLICT),
+    INVALID_STATUS_TRANSITION("Chuyển trạng thái không hợp lệ", HttpStatus.CONFLICT),
+    PLAN_TIER_LOCKED("Không thể đổi tier của gói đang có người dùng hoạt động", HttpStatus.CONFLICT),
+    REFUND_NOT_FOUND("Không tìm thấy yêu cầu hoàn tiền", HttpStatus.NOT_FOUND),
+    REFUND_NOT_ELIGIBLE("Giao dịch này không đủ điều kiện hoàn tiền", HttpStatus.BAD_REQUEST),
+    REFUND_ALREADY_REQUESTED("Giao dịch này đã có yêu cầu hoàn tiền", HttpStatus.CONFLICT),
+    REFUND_ALREADY_REVIEWED("Yêu cầu hoàn tiền này đã được xử lý", HttpStatus.CONFLICT);
 
     private final String message;
     private final HttpStatus status;

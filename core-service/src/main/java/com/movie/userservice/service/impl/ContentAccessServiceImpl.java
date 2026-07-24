@@ -4,7 +4,6 @@ import com.movie.userservice.entity.Movie;
 import com.movie.userservice.entity.SubscriptionPlan;
 import com.movie.userservice.enums.PlanTier;
 import com.movie.userservice.enums.PremiumType;
-import com.movie.userservice.repository.MovieRepository;
 import com.movie.userservice.repository.UserSubscriptionRepository;
 import com.movie.userservice.service.ContentAccessService;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +21,6 @@ import java.util.UUID;
 public class ContentAccessServiceImpl implements ContentAccessService {
 
     private final UserSubscriptionRepository userSubscriptionRepository;
-    private final MovieRepository movieRepository;
 
     @Value("${app.subscription.free-episode-limit:2}")
     private int defaultFreeEpisodeLimit;
@@ -99,28 +97,24 @@ public class ContentAccessServiceImpl implements ContentAccessService {
                 if (episodeIndex < freeLimit) {
                     yield true;
                 }
-                yield hasPlanBasedAccess(userId, movie, premiumType);
+                yield hasPlanAccess(userId, premiumType);
             }
-            case VIP, PREMIUM -> hasPlanBasedAccess(userId, movie, premiumType);
+            case VIP, PREMIUM -> hasPlanAccess(userId, premiumType);
         };
     }
 
     /**
-     * Prefer explicit movie↔plan links when present (dynamic admin config).
-     * Otherwise fall back to PremiumType + plan tier/slug (legacy free/VIP/Premium rules).
+     * Tier hierarchy is the single access rule: FREE < VIP < PREMIUM.
+     * A PREMIUM plan unlocks VIP content; a VIP plan does not unlock PREMIUM content.
      */
-    private boolean hasPlanBasedAccess(UUID userId, Movie movie, PremiumType premiumType) {
-        if (userId == null || movie == null || movie.getId() == null) {
+    @Override
+    public boolean hasPlanAccess(UUID userId, PremiumType premiumType) {
+        if (premiumType == PremiumType.FREE) {
+            return true;
+        }
+        if (userId == null) {
             return false;
         }
-
-        if (movieRepository.hasAllowedPlans(movie.getId())) {
-            return userSubscriptionRepository.findEffectiveSubscription(userId, LocalDateTime.now())
-                    .map(sub -> sub.getPlan() != null
-                            && movieRepository.isAllowedForPlan(movie.getId(), sub.getPlan().getId()))
-                    .orElse(false);
-        }
-
         return switch (premiumType) {
             case FREE -> true;
             case VIP, FREEMIUM -> hasVipAccess(userId);

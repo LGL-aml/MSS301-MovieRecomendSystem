@@ -7,5 +7,10 @@ package com.movie.userservice.enums;
 public enum PlanTier {
     FREE,
     VIP,
-    PREMIUM
+    PREMIUM;
+
+    /** Entitlement rank: FREE(0) < VIP(1) < PREMIUM(2). Higher rank unlocks lower-rank content. */
+    public int rank() {
+        return ordinal();
+    }
 }

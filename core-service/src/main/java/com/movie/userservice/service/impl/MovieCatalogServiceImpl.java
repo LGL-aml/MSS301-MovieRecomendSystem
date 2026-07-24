@@ -559,11 +559,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         boolean requiresSubscription = effectivePremiumType != PremiumType.FREE;
         Boolean userHasAccess = null;
         if (currentUserId != null) {
-            userHasAccess = switch (effectivePremiumType) {
-                case VIP, FREEMIUM -> contentAccessService.hasVipAccess(currentUserId);
-                case PREMIUM -> contentAccessService.hasPremiumAccess(currentUserId);
-                case FREE -> true;
-            };
+            // Same gate as the stream token endpoint (ContentAccessService) so UI and playback never disagree.
+            userHasAccess = contentAccessService.hasPlanAccess(currentUserId, effectivePremiumType);
         }
 
         String firstEpisodeStreamUrl = null;
