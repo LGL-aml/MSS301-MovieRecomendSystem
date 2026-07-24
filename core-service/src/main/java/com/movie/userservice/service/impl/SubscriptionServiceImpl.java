@@ -5,6 +5,7 @@ import com.movie.userservice.dto.request.PaymentCallbackRequest;
 import com.movie.userservice.dto.request.SubscribeRequest;
 import com.movie.userservice.dto.response.PaymentHistoryResponse;
 import com.movie.userservice.dto.response.PaymentInitResponse;
+import com.movie.userservice.dto.response.PendingPaymentResponse;
 import com.movie.userservice.dto.response.SubscriptionPlanResponse;
 import com.movie.userservice.dto.response.UserSubscriptionResponse;
 import com.movie.userservice.entity.PaymentTransaction;
@@ -36,10 +37,12 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -160,6 +163,89 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         PaymentService selectedPaymentService = getPaymentService(paymentMethod);
         return selectedPaymentService.createPayment(transaction);
+    }
+
+    @Override
+    public PendingPaymentResponse getPendingPayment(UUID userId) {
+        LocalDateTime now = LocalDateTime.now();
+        return findLivePending(subscriptionRepository.findAllByUserIdOrderByCreatedAtDesc(userId), now)
+                .flatMap(sub -> resolvePendingTransaction(sub)
+                        .map(tx -> toPendingResponse(sub, tx)))
+                .orElse(null);
+    }
+
+    @Override
+    @Transactional
+    public PaymentInitResponse resumePendingPayment(UUID userId) {
+        userProfileRepository.lockByAccountId(userId);
+        List<UserSubscription> subscriptions = subscriptionRepository.lockAllByUserId(userId);
+        LocalDateTime now = LocalDateTime.now();
+
+        UserSubscription pending = findLivePending(subscriptions, now)
+                .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FAILED,
+                        "Không có giao dịch chờ thanh toán để tiếp tục."));
+        PaymentTransaction transaction = resolvePendingTransaction(pending)
+                .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FAILED,
+                        "Không có giao dịch chờ thanh toán để tiếp tục."));
+
+        // Re-issue a fresh gateway checkout for the SAME order — the orderCode is unchanged so the
+        // existing pending transaction/subscription still fulfils on the callback.
+        log.info("Resuming pending order {} for user {}", transaction.getOrderCode(), userId);
+        return getPaymentService(transaction.getPaymentMethod()).createPayment(transaction);
+    }
+
+    @Override
+    @Transactional
+    public void cancelPendingPayment(UUID userId) {
+        userProfileRepository.lockByAccountId(userId);
+        subscriptionRepository.lockAllByUserId(userId).stream()
+                .filter(sub -> sub.getStatus() == SubscriptionStatus.PENDING)
+                .forEach(this::expireAbandonedPendingSubscription);
+        log.info("Cancelled pending checkout(s) for user {}", userId);
+    }
+
+    /** Newest PENDING subscription created within the pending TTL window, if any. */
+    private Optional<UserSubscription> findLivePending(List<UserSubscription> subscriptions, LocalDateTime now) {
+        LocalDateTime cutoff = now.minusMinutes(Math.max(1, pendingPaymentTtlMinutes));
+        return subscriptions.stream()
+                .filter(sub -> sub.getStatus() == SubscriptionStatus.PENDING)
+                .filter(sub -> {
+                    LocalDateTime created = pendingCreatedAt(sub);
+                    return created != null && created.isAfter(cutoff);
+                })
+                .max(Comparator.comparing(this::pendingCreatedAt));
+    }
+
+    private Optional<PaymentTransaction> resolvePendingTransaction(UserSubscription subscription) {
+        if (subscription.getPaymentTransactionId() == null) {
+            return Optional.empty();
+        }
+        return paymentTransactionRepository.findById(subscription.getPaymentTransactionId())
+                .filter(tx -> tx.getStatus() == PaymentStatus.PENDING);
+    }
+
+    private LocalDateTime pendingCreatedAt(UserSubscription sub) {
+        return sub.getCreatedAt() != null ? sub.getCreatedAt() : sub.getStartDate();
+    }
+
+    private PendingPaymentResponse toPendingResponse(UserSubscription sub, PaymentTransaction tx) {
+        LocalDateTime created = pendingCreatedAt(sub);
+        LocalDateTime expires = created != null
+                ? created.plusMinutes(Math.max(1, pendingPaymentTtlMinutes))
+                : null;
+        String planName = planRepository.findById(tx.getPlanId())
+                .map(SubscriptionPlan::getName)
+                .orElse(null);
+        return PendingPaymentResponse.builder()
+                .orderCode(tx.getOrderCode())
+                .planId(tx.getPlanId() != null ? tx.getPlanId().toString() : null)
+                .planName(planName)
+                .amount(tx.getAmount())
+                .currency(tx.getCurrency())
+                .paymentMethod(tx.getPaymentMethod())
+                .createdAt(created != null ? created.format(DT_FORMAT) : null)
+                .expiresAt(expires != null ? expires.format(DT_FORMAT) : null)
+                .build();
     }
 
     @Override

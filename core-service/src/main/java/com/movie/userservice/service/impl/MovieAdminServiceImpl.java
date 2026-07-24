@@ -211,6 +211,12 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         Movie movie = movieRepository.findById(movieId)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
 
+        // Only admin-created movies may have their full metadata edited; synced movies
+        // own their metadata from the source API. Availability/access model is a separate flow.
+        if (effectiveSyncStatus(movie) != MovieSyncStatus.NEVER_SYNCED) {
+            throw new AppException(ErrorCode.SYNCED_MOVIE_NOT_EDITABLE);
+        }
+
         String normalizedSlug = normalizeSlug(request.slug());
         if (!movie.getSlug().equals(normalizedSlug) && movieRepository.existsBySlug(normalizedSlug)) {
             throw new IllegalArgumentException("Movie slug already exists");
