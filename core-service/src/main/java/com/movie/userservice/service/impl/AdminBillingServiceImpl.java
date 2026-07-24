@@ -32,6 +32,7 @@ import com.movie.userservice.service.AdminBillingService;
 import com.movie.userservice.service.AuditService;
 import com.movie.userservice.util.JwtUserContext;
 import com.movie.userservice.util.PlanFeatureMapper;
+import com.movie.userservice.util.StatusTransition;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -386,6 +387,7 @@ public class AdminBillingServiceImpl implements AdminBillingService {
     public AdminSubscriptionResponse cancelSubscription(UUID subscriptionId) {
         UserSubscription sub = subscriptionRepository.findById(subscriptionId)
                 .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
+        StatusTransition.assertAllowed(sub.getStatus(), SubscriptionStatus.CANCELLED);
         sub.setStatus(SubscriptionStatus.CANCELLED);
         sub.setAutoRenew(false);
         sub.setEndDate(LocalDateTime.now());
@@ -407,7 +409,9 @@ public class AdminBillingServiceImpl implements AdminBillingService {
                 ? sub.getEndDate()
                 : LocalDateTime.now();
         sub.setEndDate(base.plusDays(request.getDays()));
-        if (sub.getStatus() == SubscriptionStatus.EXPIRED || sub.getStatus() == SubscriptionStatus.CANCELLED) {
+        if (sub.getStatus() != SubscriptionStatus.ACTIVE) {
+            // Only EXPIRED may be re-activated; CANCELLED is terminal — grant a new subscription instead.
+            StatusTransition.assertAllowed(sub.getStatus(), SubscriptionStatus.ACTIVE);
             sub.setStatus(SubscriptionStatus.ACTIVE);
         }
         sub = subscriptionRepository.save(sub);
@@ -504,9 +508,7 @@ public class AdminBillingServiceImpl implements AdminBillingService {
     public AdminPaymentResponse markPaymentFailed(UUID paymentId) {
         PaymentTransaction tx = paymentTransactionRepository.findById(paymentId)
                 .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
-        if (tx.getStatus() == PaymentStatus.SUCCESS || tx.getStatus() == PaymentStatus.REFUNDED) {
-            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
-        }
+        StatusTransition.assertAllowed(tx.getStatus(), PaymentStatus.FAILED);
         tx.setStatus(PaymentStatus.FAILED);
         paymentTransactionRepository.save(tx);
         subscriptionRepository.findFirstByPaymentTransactionId(paymentId).ifPresent(sub -> {
@@ -527,9 +529,7 @@ public class AdminBillingServiceImpl implements AdminBillingService {
         if (tx.getStatus() == PaymentStatus.REFUNDED) {
             return getPayment(paymentId);
         }
-        if (tx.getStatus() != PaymentStatus.SUCCESS) {
-            throw new AppException(ErrorCode.PAYMENT_FAILED);
-        }
+        StatusTransition.assertAllowed(tx.getStatus(), PaymentStatus.REFUNDED);
         tx.setStatus(PaymentStatus.REFUNDED);
         paymentTransactionRepository.save(tx);
 
@@ -602,7 +602,11 @@ public class AdminBillingServiceImpl implements AdminBillingService {
         if (request.getSlug() != null && !request.getSlug().isBlank()) {
             plan.setSlug(request.getSlug().trim().toLowerCase(Locale.ROOT));
         }
-        if (request.getTier() != null) {
+        if (request.getTier() != null && request.getTier() != plan.getTier()) {
+            // Changing tier silently re-scopes entitlements of every current subscriber.
+            if (subscriptionRepository.existsByPlan_IdAndStatus(plan.getId(), SubscriptionStatus.ACTIVE)) {
+                throw new AppException(ErrorCode.PLAN_TIER_LOCKED);
+            }
             plan.setTier(request.getTier());
         }
         if (request.getDurationMonths() != null) {

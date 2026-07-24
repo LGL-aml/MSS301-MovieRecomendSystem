@@ -23,6 +23,7 @@ import com.movie.userservice.service.AuditService;
 import com.movie.userservice.service.NotificationService;
 import com.movie.userservice.service.PaymentService;
 import com.movie.userservice.service.SubscriptionService;
+import com.movie.userservice.util.StatusTransition;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -148,7 +149,8 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .status(SubscriptionStatus.PENDING)
                 .startDate(now)
                 .endDate(now.plusMonths(plan.getDurationMonths()))
-                .autoRenew(true)
+                // No payment mandate is stored, so nothing can be charged automatically.
+                .autoRenew(false)
                 .paymentTransactionId(transaction.getId())
                 .build();
 
@@ -297,6 +299,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         userProfileRepository.lockByAccountId(transaction.getUserId());
         subscriptionRepository.lockAllByUserId(transaction.getUserId());
 
+        StatusTransition.assertAllowed(transaction.getStatus(), PaymentStatus.SUCCESS);
         transaction.setStatus(PaymentStatus.SUCCESS);
         transaction.setGatewayTransactionId(gatewayTransactionId);
         transaction.setPaidAt(LocalDateTime.now());
@@ -313,28 +316,108 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .findFirstByPaymentTransactionId(transaction.getId())
                 .filter(sub -> sub.getStatus() == SubscriptionStatus.PENDING)
                 .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_FOUND));
+        StatusTransition.assertAllowed(subscription.getStatus(), SubscriptionStatus.ACTIVE);
 
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime periodStart = subscriptionRepository
-                .findFirstByUserIdAndStatusOrderByEndDateDesc(transaction.getUserId(), SubscriptionStatus.ACTIVE)
-                .map(UserSubscription::getEndDate)
-                .filter(endDate -> endDate != null && endDate.isAfter(now))
-                .orElse(now);
+        SubscriptionPlan newPlan = subscription.getPlan();
+        int newRank = tierRank(newPlan);
+
+        // Business rules against every live (not yet ended) ACTIVE subscription:
+        //  - same/higher tier  → renewal/scheduled start: chain the new period after it ends
+        //  - lower tier        → upgrade: convert its remaining value into extra days on the new plan and close it
+        List<UserSubscription> liveSubscriptions = subscriptionRepository
+                .findAllByUserIdAndStatusOrderByCreatedAtDesc(transaction.getUserId(), SubscriptionStatus.ACTIVE)
+                .stream()
+                .filter(sub -> sub.getEndDate() != null && sub.getEndDate().isAfter(now))
+                .toList();
+
+        LocalDateTime chainStart = now;
+        long creditDays = 0;
+        for (UserSubscription live : liveSubscriptions) {
+            if (tierRank(live.getPlan()) >= newRank) {
+                if (live.getEndDate().isAfter(chainStart)) {
+                    chainStart = live.getEndDate();
+                }
+            } else {
+                creditDays += remainingValueInDaysOf(live, newPlan, now);
+                StatusTransition.assertAllowed(live.getStatus(), SubscriptionStatus.CANCELLED);
+                live.setStatus(SubscriptionStatus.CANCELLED);
+                live.setAutoRenew(false);
+                live.setEndDate(now);
+                subscriptionRepository.save(live);
+            }
+        }
+
         subscription.setStatus(SubscriptionStatus.ACTIVE);
-        subscription.setStartDate(now);
-        subscription.setEndDate(periodStart.plusMonths(subscription.getPlan().getDurationMonths()));
-        subscription.setAutoRenew(true);
+        subscription.setStartDate(chainStart);
+        subscription.setEndDate(chainStart.plusMonths(newPlan.getDurationMonths()).plusDays(creditDays));
+        subscription.setAutoRenew(false);
         subscriptionRepository.save(subscription);
 
-        log.info("Subscription activated for user {} until {}", transaction.getUserId(), subscription.getEndDate());
+        boolean scheduled = chainStart.isAfter(now);
+        String detail;
+        if (scheduled) {
+            detail = "Gói " + newPlan.getName() + " sẽ bắt đầu từ " + chainStart.toLocalDate()
+                    + " (sau khi gói hiện tại kết thúc) và có hiệu lực đến "
+                    + subscription.getEndDate().toLocalDate() + ".";
+        } else if (creditDays > 0) {
+            detail = "Gói " + newPlan.getName() + " đã được kích hoạt ngay. Thời gian còn lại của gói cũ được quy đổi thành "
+                    + creditDays + " ngày cộng thêm — hiệu lực đến " + subscription.getEndDate().toLocalDate() + ".";
+        } else {
+            detail = "Gói " + newPlan.getName() + " đã được kích hoạt, hiệu lực đến "
+                    + subscription.getEndDate().toLocalDate() + ".";
+        }
+
+        log.info("Subscription activated for user {}: start={}, end={}, creditDays={}",
+                transaction.getUserId(), subscription.getStartDate(), subscription.getEndDate(), creditDays);
         notificationService.create(transaction.getUserId(), NotificationType.SUBSCRIPTION,
-                "Kích hoạt gói thành công",
-                "Gói " + subscription.getPlan().getName() + " đã được kích hoạt, hiệu lực đến "
-                        + subscription.getEndDate().toLocalDate() + ".",
+                scheduled ? "Đã đặt lịch gói mới" : "Kích hoạt gói thành công",
+                detail,
                 "/tai-khoan?tab=billing");
     }
 
+    private int tierRank(SubscriptionPlan plan) {
+        if (plan == null) {
+            return 0;
+        }
+        if (plan.getTier() != null) {
+            return plan.getTier().rank();
+        }
+        String slug = plan.getSlug() == null ? "" : plan.getSlug().toLowerCase(Locale.ROOT);
+        if (slug.startsWith("premium")) return 2;
+        if (slug.startsWith("vip")) return 1;
+        return 0;
+    }
+
+    /**
+     * Converts what's left of an old (lower-tier) subscription into whole days on the new plan,
+     * pro-rated by price-per-day of each plan. Never negative; 0 when prices are missing.
+     */
+    private long remainingValueInDaysOf(UserSubscription old, SubscriptionPlan newPlan, LocalDateTime now) {
+        SubscriptionPlan oldPlan = old.getPlan();
+        if (oldPlan == null || oldPlan.getPrice() == null || newPlan.getPrice() == null
+                || oldPlan.getDurationMonths() == null || newPlan.getDurationMonths() == null
+                || oldPlan.getPrice().signum() <= 0 || newPlan.getPrice().signum() <= 0) {
+            return 0;
+        }
+        LocalDateTime from = old.getStartDate() != null && old.getStartDate().isAfter(now)
+                ? old.getStartDate()
+                : now;
+        long remainingDays = ChronoUnit.DAYS.between(from, old.getEndDate());
+        if (remainingDays <= 0) {
+            return 0;
+        }
+        BigDecimal oldPerDay = oldPlan.getPrice()
+                .divide(BigDecimal.valueOf(oldPlan.getDurationMonths() * 30L), 6, RoundingMode.HALF_UP);
+        BigDecimal newPerDay = newPlan.getPrice()
+                .divide(BigDecimal.valueOf(newPlan.getDurationMonths() * 30L), 6, RoundingMode.HALF_UP);
+        return oldPerDay.multiply(BigDecimal.valueOf(remainingDays))
+                .divide(newPerDay, 0, RoundingMode.DOWN)
+                .longValue();
+    }
+
     private void failPendingPayment(PaymentTransaction transaction) {
+        StatusTransition.assertAllowed(transaction.getStatus(), PaymentStatus.FAILED);
         transaction.setStatus(PaymentStatus.FAILED);
         paymentTransactionRepository.save(transaction);
 
@@ -342,6 +425,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .findFirstByPaymentTransactionId(transaction.getId())
                 .filter(sub -> sub.getStatus() == SubscriptionStatus.PENDING)
                 .ifPresent(sub -> {
+                    StatusTransition.assertAllowed(sub.getStatus(), SubscriptionStatus.CANCELLED);
                     sub.setStatus(SubscriptionStatus.CANCELLED);
                     subscriptionRepository.save(sub);
                 });
@@ -419,12 +503,14 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         sub.setAutoRenew(enabled);
         subscriptionRepository.save(sub);
         log.info("User {} set auto-renew={} for subscription {}", userId, enabled, sub.getId());
+        // No stored payment mandate exists, so "auto-renew" only controls renewal reminders — never phrase it as automatic charging.
         notificationService.create(userId, NotificationType.SUBSCRIPTION,
-                enabled ? "Đã bật gia hạn tự động" : "Đã tắt gia hạn tự động",
+                enabled ? "Đã bật nhắc gia hạn" : "Đã tắt nhắc gia hạn",
                 enabled
-                        ? "Gói " + sub.getPlan().getName() + " sẽ tự động gia hạn khi hết hạn vào "
-                                + sub.getEndDate().toLocalDate() + "."
-                        : "Gói " + sub.getPlan().getName() + " sẽ không tự gia hạn. Bạn vẫn dùng được đến "
+                        ? "Bạn sẽ được nhắc gia hạn trước khi gói " + sub.getPlan().getName()
+                                + " hết hạn vào " + sub.getEndDate().toLocalDate()
+                                + ". Hệ thống không tự trừ tiền."
+                        : "Gói " + sub.getPlan().getName() + " sẽ không được nhắc gia hạn. Bạn vẫn dùng được đến "
                                 + sub.getEndDate().toLocalDate() + ".",
                 "/tai-khoan?tab=billing");
         return toSubscriptionResponse(sub);
@@ -478,6 +564,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .status(sub.getStatus().name())
                 .planName(displayName)
                 .planSlug(sub.getPlan().getSlug())
+                .tier(sub.getPlan().getTier() != null ? sub.getPlan().getTier().name() : null)
                 .startDate(earliestStart.format(DT_FORMAT))
                 .endDate(sub.getEndDate().format(DT_FORMAT))
                 .autoRenew(sub.isAutoRenew())
@@ -551,6 +638,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     private void expireAbandonedPendingSubscription(UserSubscription subscription) {
+        StatusTransition.assertAllowed(subscription.getStatus(), SubscriptionStatus.CANCELLED);
         subscription.setStatus(SubscriptionStatus.CANCELLED);
         subscription.setAutoRenew(false);
         subscriptionRepository.save(subscription);

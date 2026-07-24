@@ -29,13 +29,23 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
 
     boolean existsByUserIdAndStatus(UUID userId, SubscriptionStatus status);
 
+    /**
+     * The subscription that currently governs entitlements: it must have started
+     * (scheduled downgrades have a future startDate) and, among the covering ones,
+     * the highest tier wins so a stacked lower-tier purchase can never demote the user early.
+     */
     @EntityGraph(attributePaths = {"plan"})
     @Query("""
             SELECT s FROM UserSubscription s
             WHERE s.userId = :userId
               AND s.status = 'ACTIVE'
+              AND s.startDate <= :now
               AND s.endDate > :now
-            ORDER BY s.endDate DESC
+            ORDER BY CASE
+                WHEN s.plan.tier = com.movie.userservice.enums.PlanTier.PREMIUM THEN 2
+                WHEN s.plan.tier = com.movie.userservice.enums.PlanTier.VIP THEN 1
+                ELSE 0 END DESC,
+                s.endDate DESC
             """)
     List<UserSubscription> findEffectiveSubscriptions(
             @Param("userId") UUID userId,
@@ -51,6 +61,7 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
             FROM UserSubscription s
             WHERE s.userId = :userId
               AND s.status = 'ACTIVE'
+              AND s.startDate <= :now
               AND s.endDate > :now
             """)
     boolean existsEffectiveSubscription(
@@ -92,4 +103,6 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
             @Param("until") LocalDateTime until);
 
     long countByStatus(SubscriptionStatus status);
+
+    boolean existsByPlan_IdAndStatus(UUID planId, SubscriptionStatus status);
 }

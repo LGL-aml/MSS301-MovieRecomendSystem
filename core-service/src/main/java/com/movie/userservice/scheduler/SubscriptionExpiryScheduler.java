@@ -73,10 +73,8 @@ public class SubscriptionExpiryScheduler {
             notificationService.create(sub.getUserId(), NotificationType.SUBSCRIPTION,
                     "Gói VIP sắp hết hạn",
                     "Gói " + sub.getPlan().getName() + " sẽ hết hạn sau " + daysLeft + " ngày ("
-                            + sub.getEndDate().toLocalDate() + "). "
-                            + (sub.isAutoRenew()
-                                    ? "Gói sẽ được tự động gia hạn."
-                                    : "Gia hạn sớm để không gián đoạn trải nghiệm."),
+                            + sub.getEndDate().toLocalDate()
+                            + "). Gia hạn sớm để không gián đoạn trải nghiệm.",
                     "/tai-khoan?tab=billing");
 
             // Send Email Notification to user

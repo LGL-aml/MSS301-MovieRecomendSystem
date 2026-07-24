@@ -176,7 +176,8 @@ class SubscriptionPaymentSecurityTest {
         assertEquals(PaymentStatus.SUCCESS, transaction.getStatus());
         assertEquals("pi_test_secure", transaction.getGatewayTransactionId());
         assertEquals(SubscriptionStatus.ACTIVE, pending.getStatus());
-        assertEquals(true, pending.isAutoRenew());
+        // No payment mandate is stored, so activation never opts the user into automatic charging.
+        assertEquals(false, pending.isAutoRenew());
         verify(paymentTransactionRepository).save(transaction);
         verify(subscriptionRepository).save(pending);
     }
