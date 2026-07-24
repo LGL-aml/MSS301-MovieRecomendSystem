@@ -35,9 +35,10 @@ public class AdminBannerAdController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Create a new banner ad with image upload")
+    @Operation(summary = "Create a new banner ad with image upload or direct URL")
     public ResponseEntity<ApiResponse<BannerAd>> create(
-            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "imageUrl", required = false) String directImageUrl,
             @RequestParam("targetUrl") String targetUrl,
             @RequestParam(value = "isActive", defaultValue = "true") boolean isActive,
             @RequestParam(value = "position", required = false, defaultValue = "HORIZONTAL") String position,
@@ -45,7 +46,10 @@ public class AdminBannerAdController {
             @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
         
         try {
-            String imageUrl = fileUploadService.uploadFile(file);
+            String imageUrl = (file != null && !file.isEmpty()) ? fileUploadService.uploadFile(file) : directImageUrl;
+            if (imageUrl == null || imageUrl.isBlank()) {
+                return ResponseEntity.badRequest().body(ApiResponse.<BannerAd>error("Must provide either a file or an imageUrl"));
+            }
             BannerAd bannerAd = BannerAd.builder()
                     .imageUrl(imageUrl)
                     .targetUrl(targetUrl)
@@ -65,6 +69,7 @@ public class AdminBannerAdController {
     public ResponseEntity<ApiResponse<BannerAd>> update(
             @PathVariable UUID id,
             @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "imageUrl", required = false) String directImageUrl,
             @RequestParam(value = "targetUrl", required = false) String targetUrl,
             @RequestParam(value = "isActive", required = false) Boolean isActive,
             @RequestParam(value = "position", required = false) String position,
@@ -76,6 +81,8 @@ public class AdminBannerAdController {
                 if (file != null && !file.isEmpty()) {
                     String imageUrl = fileUploadService.uploadFile(file);
                     existing.setImageUrl(imageUrl);
+                } else if (directImageUrl != null && !directImageUrl.isBlank()) {
+                    existing.setImageUrl(directImageUrl);
                 }
                 if (targetUrl != null) {
                     existing.setTargetUrl(targetUrl);
