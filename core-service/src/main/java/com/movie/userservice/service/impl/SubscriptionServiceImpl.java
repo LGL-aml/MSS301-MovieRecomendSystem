@@ -422,8 +422,9 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         int newRank = tierRank(newPlan);
 
         // Business rules against every live (not yet ended) ACTIVE subscription:
-        //  - same/higher tier  → renewal/scheduled start: chain the new period after it ends
-        //  - lower tier        → upgrade: convert its remaining value into extra days on the new plan and close it
+        //  - same tier   → renewal: merge in place immediately (its full remaining days carry over as-is)
+        //  - lower tier  → downgrade: keep the better entitlement until it naturally expires, then schedule the new plan after
+        //  - higher tier → upgrade: convert its remaining value into extra days on the new (better) plan and close it now
         List<UserSubscription> liveSubscriptions = subscriptionRepository
                 .findAllByUserIdAndStatusOrderByCreatedAtDesc(transaction.getUserId(), SubscriptionStatus.ACTIVE)
                 .stream()
@@ -431,14 +432,29 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .toList();
 
         LocalDateTime chainStart = now;
-        long creditDays = 0;
+        long renewalCarryDays = 0;
+        long upgradeCreditDays = 0;
         for (UserSubscription live : liveSubscriptions) {
-            if (tierRank(live.getPlan()) >= newRank) {
+            int liveRank = tierRank(live.getPlan());
+            if (liveRank == newRank) {
+                // Same plan renewed: fold its unused days straight into the new period — must be
+                // visible immediately, not scheduled, otherwise "effective subscription" still
+                // resolves to this (now-superseded) row until it naturally expires.
+                long remainingDays = ChronoUnit.DAYS.between(now, live.getEndDate());
+                if (remainingDays > 0) {
+                    renewalCarryDays += remainingDays;
+                }
+                StatusTransition.assertAllowed(live.getStatus(), SubscriptionStatus.CANCELLED);
+                live.setStatus(SubscriptionStatus.CANCELLED);
+                live.setAutoRenew(false);
+                live.setEndDate(now);
+                subscriptionRepository.save(live);
+            } else if (liveRank > newRank) {
                 if (live.getEndDate().isAfter(chainStart)) {
                     chainStart = live.getEndDate();
                 }
             } else {
-                creditDays += remainingValueInDaysOf(live, subscription, transaction, now);
+                upgradeCreditDays += remainingValueInDaysOf(live, subscription, transaction, now);
                 StatusTransition.assertAllowed(live.getStatus(), SubscriptionStatus.CANCELLED);
                 live.setStatus(SubscriptionStatus.CANCELLED);
                 live.setAutoRenew(false);
@@ -446,6 +462,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 subscriptionRepository.save(live);
             }
         }
+        long creditDays = renewalCarryDays + upgradeCreditDays;
 
         subscription.setStatus(SubscriptionStatus.ACTIVE);
         subscription.setStartDate(chainStart);
@@ -459,9 +476,12 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             detail = "Gói " + newPlan.getName() + " sẽ bắt đầu từ " + chainStart.toLocalDate()
                     + " (sau khi gói hiện tại kết thúc) và có hiệu lực đến "
                     + subscription.getEndDate().toLocalDate() + ".";
-        } else if (creditDays > 0) {
+        } else if (renewalCarryDays > 0) {
+            detail = "Gói " + newPlan.getName() + " đã được gia hạn — cộng nối tiếp " + renewalCarryDays
+                    + " ngày còn lại của chu kỳ trước, hiệu lực đến " + subscription.getEndDate().toLocalDate() + ".";
+        } else if (upgradeCreditDays > 0) {
             detail = "Gói " + newPlan.getName() + " đã được kích hoạt ngay. Thời gian còn lại của gói cũ được quy đổi thành "
-                    + creditDays + " ngày cộng thêm — hiệu lực đến " + subscription.getEndDate().toLocalDate() + ".";
+                    + upgradeCreditDays + " ngày cộng thêm — hiệu lực đến " + subscription.getEndDate().toLocalDate() + ".";
         } else {
             detail = "Gói " + newPlan.getName() + " đã được kích hoạt, hiệu lực đến "
                     + subscription.getEndDate().toLocalDate() + ".";
