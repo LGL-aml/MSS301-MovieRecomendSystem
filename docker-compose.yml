@@ -381,6 +381,9 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_PORT=8081
+      - OTEL_TRACES_EXPORTER=none
+      - OTEL_METRICS_EXPORTER=none
+      - OTEL_LOGS_EXPORTER=none
       # Logged-in requests carry a large next-auth cookie + Keycloak JWT + X-User-* headers;
       # raise Tomcat's 8KB default so they aren't rejected with a 400 "Bad Request".
       - JAVA_TOOL_OPTIONS=-Dserver.max-http-request-header-size=65536 -Dserver.max-http-header-size=65536
@@ -462,6 +465,9 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_PORT=8080
+      - OTEL_TRACES_EXPORTER=none
+      - OTEL_METRICS_EXPORTER=none
+      - OTEL_LOGS_EXPORTER=none
       # Raise Netty's 8KB default so large logged-in headers aren't rejected (431/400).
       - JAVA_TOOL_OPTIONS=-Dserver.max-http-request-header-size=65536 -Dserver.max-http-header-size=65536
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=${EUREKA_SERVER_URL:-http://discovery-server:8761/eureka}
