@@ -22,6 +22,10 @@ public interface AdminRecommendationsService {
 
     Map<String, Object> getModelAudits(int limit);
 
+    Map<String, Object> getModelTraining();
+
+    Map<String, Object> startModelTraining(String reason, String actorId);
+
     Map<String, Object> reloadModel(String actorId);
 
     Map<String, Object> promoteModel(String modelVersion, String reason, String actorId);

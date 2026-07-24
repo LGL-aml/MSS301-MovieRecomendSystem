@@ -41,6 +41,7 @@ def build_dataset() -> Path:
                 RecommendationEvent.timestamp,
                 RecommendationEvent.event_type,
                 RecommendationEvent.rating,
+                RecommendationEvent.session_id,
             ).where(
                 (RecommendationEvent.event_weight != 0)
                 | (RecommendationEvent.event_type == "rating_removed")
@@ -49,7 +50,14 @@ def build_dataset() -> Path:
 
     raw = pd.DataFrame(
         rows,
-        columns=["user_id", "movie_id", "event_weight", "timestamp", "event_type", "rating"],
+        columns=[
+            "user_id", "movie_id", "event_weight", "timestamp", "event_type", "rating",
+            "session_id",
+        ],
+    )
+    bootstrap_event_count = (
+        int(raw["session_id"].fillna("").str.startswith("bootstrap-real:").sum())
+        if not raw.empty else 0
     )
     if raw.empty:
         clean = pd.DataFrame(
@@ -115,6 +123,10 @@ def build_dataset() -> Path:
             "half_life_days": settings.dataset_half_life_days,
             "split_strategy": "temporal",
             "event_weights_version": "v2_time_decay",
+            "data_quality": {
+                "bootstrap_event_count": bootstrap_event_count,
+                "contains_bootstrap_events": bootstrap_event_count > 0,
+            },
             "user_mapping_file": str(dataset_dir / "user_mapping.json"),
             "movie_mapping_file": str(dataset_dir / "movie_mapping.json"),
             "interactions_file": str(interactions_path),

@@ -48,7 +48,8 @@ public enum ErrorCode {
     REFUND_NOT_FOUND("Không tìm thấy yêu cầu hoàn tiền", HttpStatus.NOT_FOUND),
     REFUND_NOT_ELIGIBLE("Giao dịch này không đủ điều kiện hoàn tiền", HttpStatus.BAD_REQUEST),
     REFUND_ALREADY_REQUESTED("Giao dịch này đã có yêu cầu hoàn tiền", HttpStatus.CONFLICT),
-    REFUND_ALREADY_REVIEWED("Yêu cầu hoàn tiền này đã được xử lý", HttpStatus.CONFLICT);
+    REFUND_ALREADY_REVIEWED("Yêu cầu hoàn tiền này đã được xử lý", HttpStatus.CONFLICT),
+    SYNCED_MOVIE_NOT_EDITABLE("Phim đồng bộ từ nguồn không được sửa metadata", HttpStatus.CONFLICT);
 
     private final String message;
     private final HttpStatus status;
