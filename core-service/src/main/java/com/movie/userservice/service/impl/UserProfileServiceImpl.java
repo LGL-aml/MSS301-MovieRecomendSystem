@@ -33,7 +33,6 @@ import java.util.UUID;
 @Slf4j
 public class UserProfileServiceImpl implements UserProfileService {
 
-    /** Trang hiển thị lý do khoá + gửi khiếu nại (FE). */
     private static final String LOCKED_PAGE_LINK = "/tai-khoan-bi-khoa";
 
     private final UserProfileRepository userProfileRepository;
@@ -57,7 +56,6 @@ public class UserProfileServiceImpl implements UserProfileService {
         return userProfileMapper.toResponse(savedProfile);
     }
 
-    /** Ưu tiên role từ request (Kafka); nếu không có thì suy ra từ JWT (luồng /me); mặc định USER. */
     private UserRole resolveInitialRole(UserRole requestedRole) {
         if (requestedRole != null) {
             return requestedRole;
@@ -138,7 +136,6 @@ public class UserProfileServiceImpl implements UserProfileService {
         return userProfileMapper.toResponse(updatedProfile);
     }
 
-    /** Gửi thông báo cho user khi trạng thái tài khoản thay đổi (không chặn luồng chính nếu lỗi). */
     private void notifyStatusChange(UserProfile profile, UserStatus status, String reason) {
         try {
             String title;
@@ -183,8 +180,7 @@ public class UserProfileServiceImpl implements UserProfileService {
         userProfile.setPhone(normalizeNullableText(request.getPhone()));
         userProfile.setDateOfBirth(request.getDateOfBirth());
         userProfile.setGender(request.getGender());
-        // Cố tình KHÔNG đổi status ở đây: trạng thái chỉ được quản lý qua updateStatus()
-        // (có kiểm tra role + bắt buộc lý do) và luồng khiếu nại, để tránh bỏ qua phân quyền.
+
 
         UserProfile updatedProfile = userProfileRepository.save(userProfile);
         return userProfileMapper.toResponse(updatedProfile);
@@ -199,7 +195,6 @@ public class UserProfileServiceImpl implements UserProfileService {
     @Override
     public Page<UserProfileResponse> getAdminUsers(String keyword, UserStatus status, Pageable pageable) {
         String normalizedKeyword = keyword == null ? "" : keyword.trim();
-        // Admin thường không được nhìn thấy tài khoản SUPER_ADMIN; super admin thấy tất cả.
         UserRole excludeRole = JwtUserContext.isSuperAdmin() ? null : UserRole.SUPER_ADMIN;
         return userProfileRepository.findForAdmin(normalizedKeyword, status, excludeRole, pageable)
                 .map(userProfileMapper::toResponse);
