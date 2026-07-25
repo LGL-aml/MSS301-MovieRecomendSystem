@@ -19,13 +19,10 @@ public interface SubscriptionService {
 
     PaymentInitResponse subscribe(UUID userId, SubscribeRequest request);
 
-    /** The user's current unfinished checkout (PENDING, still within TTL), or null. */
     PendingPaymentResponse getPendingPayment(UUID userId);
 
-    /** Regenerate a fresh payment link for the existing pending checkout so the user can finish it. */
     PaymentInitResponse resumePendingPayment(UUID userId);
 
-    /** Cancel the pending checkout so the user can start a new one (e.g. for a different plan). */
     void cancelPendingPayment(UUID userId);
 
     void handlePaymentCallback(PaymentCallbackRequest callback);
