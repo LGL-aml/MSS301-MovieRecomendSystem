@@ -24,12 +24,8 @@ public interface UserProfileService {
     Page<UserProfileResponse> searchUsers(String keyword, Pageable pageable);
     AdminUserStatsResponse getAdminStats();
 
-    /** Đồng bộ vai trò của profile theo realm role hiện tại của JWT (dùng khi gọi /me). */
     void refreshRoleIfChanged(UUID accountId, UserRole roleFromJwt);
 
-    /**
-     * Đồng bộ trạng thái từ event của identity-service (Kafka).
-     * Chạy ngoài security-context nên KHÔNG kiểm tra role/lý do — chỉ cập nhật denormalized status.
-     */
+
     void syncStatusFromIdentity(UUID accountId, UserStatus status);
 }
