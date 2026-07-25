@@ -23,6 +23,5 @@ public interface RefundService {
 
     RefundRequestResponse reject(UUID refundId, UUID adminId, RefundDecisionRequest request);
 
-    /** Workbook bytes (.xlsx) of refund requests matching the same filters as the admin list. */
     byte[] exportXlsx(RefundStatus status, LocalDate from, LocalDate to);
 }

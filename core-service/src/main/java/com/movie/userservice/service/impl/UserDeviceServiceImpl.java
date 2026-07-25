@@ -37,15 +37,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Manages devices signed in to an account and enforces concurrent-device limits
- * by subscription tier:
- * <ul>
- *   <li>Free (no active plan) → 1 device</li>
- *   <li>VIP → 3 devices</li>
- *   <li>Premium → 5 devices</li>
- * </ul>
- */
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -61,27 +53,19 @@ public class UserDeviceServiceImpl implements UserDeviceService {
     private final SubscriptionPlanFeatureRepository planFeatureRepository;
     private final NotificationService notificationService;
 
-    /**
-     * Register (or refresh) the calling device. Throws DEVICE_LIMIT_REACHED
-     * when the account already has the maximum number of active devices and
-     * this device is not one of them.
-     */
+
     @Override
     @Transactional
     public UserDeviceResponse register(DeviceRegisterRequest request, String userAgent, String ipAddress) {
         UUID accountId = JwtUserContext.getCurrentAccountId();
-        // Serialize registrations for the account so two new browsers cannot both
-        // observe the last free quota slot and exceed the plan limit.
+
         userProfileRepository.lockByAccountId(accountId);
 
         Optional<UserDevice> existing = deviceRepository.findByAccountIdAndDeviceId(accountId, request.deviceId());
         if (existing.isPresent()) {
             UserDevice device = existing.get();
             if (device.isRevoked()) {
-                // Remote logout must win over a page reload of the old session,
-                // but a genuinely fresh sign-in on this device is allowed again.
-                // Distinguish them by comparing the JWT auth_time (Keycloak login
-                // moment) with the revocation moment.
+
                 if (!isNewLoginSession(device)) {
                     throw new AppException(ErrorCode.DEVICE_REVOKED);
                 }
@@ -110,12 +94,7 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         return toResponse(saved, request.deviceId());
     }
 
-    /**
-     * Explicitly move one device slot to the calling browser. IP address is audit
-     * metadata only; identity and quota are always based on accountId + deviceId.
-     * When the account is full, the least-recently-active other device is revoked
-     * atomically before this device is activated.
-     */
+
     @Override
     @Transactional
     public UserDeviceResponse replaceOldest(DeviceRegisterRequest request, String userAgent, String ipAddress) {
@@ -162,7 +141,6 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         return response;
     }
 
-    /** Heartbeat + revocation check. Returns false when this device has been revoked. */
     @Override
     @Transactional
     public boolean touch(String deviceId) {
@@ -181,7 +159,6 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         return true;
     }
 
-    /** Enforce device registration at the protected resource boundary. */
     @Override
     @Transactional
     public void assertActiveDevice(String deviceId) {
@@ -216,7 +193,6 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         return new DeviceListResponse(devices, recentSessions, maxDevices, devices.size(), planTier);
     }
 
-    /** Revoke a device by its DB id. The revoked device signs out on its next heartbeat. */
     @Override
     @Transactional
     public void revoke(UUID id) {
@@ -230,7 +206,6 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         log.info("Account {} revoked device {}", accountId, device.getDeviceId());
     }
 
-    /** Revoke all active sessions except the browser issuing the request. */
     @Override
     @Transactional
     public long revokeOthers(String currentDeviceId) {
@@ -250,7 +225,6 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         return otherDevices.size();
     }
 
-    /** Sign out the calling device while retaining its security history. */
     @Override
     @Transactional
     public void unregister(String deviceId) {
@@ -263,12 +237,8 @@ public class UserDeviceServiceImpl implements UserDeviceService {
                 });
     }
 
-    /**
-     * True when the current JWT belongs to a login session started after the
-     * given moment. Keycloak keeps auth_time constant across token refreshes,
-     * so a revoked device's old session stays blocked while a brand-new
-     * sign-in on the same device is allowed again.
-     */
+
+
     private boolean isNewLoginSession(UserDevice device) {
         String currentSessionId = currentAuthSessionId();
         if (currentSessionId != null && device.getAuthSessionId() != null) {
@@ -343,10 +313,7 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         return toResponse(deviceRepository.save(device), request.deviceId());
     }
 
-    /**
-     * Persist UA-derived type/platform/browser. Client hints fill UNKNOWN only.
-     * Prefer a non-blank client display name; otherwise use the classifier label.
-     */
+
     private void applyClassification(
             UserDevice device,
             DeviceRegisterRequest request,
@@ -370,10 +337,7 @@ public class UserDeviceServiceImpl implements UserDeviceService {
         device.setLastActiveAt(LocalDateTime.now());
     }
 
-    /**
-     * Resolve max devices from plan feature MAX_DEVICES when present;
-     * otherwise fall back to tier defaults (Free=1, VIP=3, Premium=5).
-     */
+
     @Override
     public int resolveMaxDevices(UUID accountId) {
         return findActivePlan(accountId)
