@@ -25,7 +25,6 @@ public class AccountAppealController {
 
     private final AppealService appealService;
 
-    // ===== User (đang bị khoá) =====
 
     @GetMapping("/api/users/me/appeals")
     @Operation(summary = "Khiếu nại gần nhất của tôi")
@@ -40,7 +39,7 @@ public class AccountAppealController {
         return ResponseEntity.ok(ApiResponse.success(appealService.submitAppeal(request), "Đã gửi khiếu nại"));
     }
 
-    // ===== Admin =====
+
 
     @GetMapping("/api/admin/appeals")
     @PreAuthorize("hasRole('ADMIN')")
