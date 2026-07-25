@@ -16,11 +16,7 @@ public interface ContentAccessService {
     boolean hasPremiumAccess(UUID userId);
     boolean canAccessEpisode(UUID userId, Movie movie, int episodeIndex);
 
-    /**
-     * Single source of truth for plan-gated access: user's effective plan tier
-     * must satisfy the movie's effective PremiumType. Used by both the catalog
-     * (lock badges) and the stream token endpoint so they can never disagree.
-     */
+
     boolean hasPlanAccess(UUID userId, PremiumType effectivePremiumType);
 
 

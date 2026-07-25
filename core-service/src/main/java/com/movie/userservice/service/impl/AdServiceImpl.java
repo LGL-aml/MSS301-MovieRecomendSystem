@@ -30,7 +30,7 @@ public class AdServiceImpl implements AdService {
     private final ContentAccessService contentAccessService;
     private final Random random = new Random();
 
-    /** Serve an ad of the given type, or null if the viewer is ad-free (active subscriber) or none available. */
+
     @Override
     @Transactional(readOnly = true)
     public AdResponse serve(AdType type) {
