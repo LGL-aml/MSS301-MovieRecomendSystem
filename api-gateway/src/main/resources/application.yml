@@ -58,6 +58,11 @@ spring:
               predicates:
                 - Path=/api/subscriptions/**
 
+            - id: core-service-refunds
+              uri: lb://core-service
+              predicates:
+                - Path=/api/refunds/**
+
             - id: core-service-interactions
               uri: lb://core-service
               predicates:

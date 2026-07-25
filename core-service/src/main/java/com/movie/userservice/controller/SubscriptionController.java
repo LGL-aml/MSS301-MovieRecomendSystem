@@ -5,6 +5,7 @@ import com.movie.userservice.dto.request.SubscribeRequest;
 import com.movie.userservice.dto.response.ApiResponse;
 import com.movie.userservice.dto.response.PaymentHistoryResponse;
 import com.movie.userservice.dto.response.PaymentInitResponse;
+import com.movie.userservice.dto.response.PendingPaymentResponse;
 import com.movie.userservice.dto.response.SubscriptionPlanResponse;
 import com.movie.userservice.dto.response.UserSubscriptionResponse;
 import com.movie.userservice.service.SubscriptionService;
@@ -68,6 +69,33 @@ public class SubscriptionController {
                 subscriptionService.subscribe(userId, request),
                 "Payment initiated"
         ));
+    }
+
+    @GetMapping("/pending")
+    @Operation(summary = "Get current user's unfinished checkout (if any)")
+    public ResponseEntity<ApiResponse<PendingPaymentResponse>> getPending(
+            @AuthenticationPrincipal Jwt jwt) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        return ResponseEntity.ok(ApiResponse.success(
+                subscriptionService.getPendingPayment(userId), "Success"));
+    }
+
+    @PostMapping("/pending/resume")
+    @Operation(summary = "Re-issue a payment link to finish the pending checkout")
+    public ResponseEntity<ApiResponse<PaymentInitResponse>> resumePending(
+            @AuthenticationPrincipal Jwt jwt) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        return ResponseEntity.ok(ApiResponse.success(
+                subscriptionService.resumePendingPayment(userId), "Payment resumed"));
+    }
+
+    @PostMapping("/pending/cancel")
+    @Operation(summary = "Cancel the pending checkout so a new plan can be purchased")
+    public ResponseEntity<ApiResponse<String>> cancelPending(
+            @AuthenticationPrincipal Jwt jwt) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        subscriptionService.cancelPendingPayment(userId);
+        return ResponseEntity.ok(ApiResponse.success("cancelled", "Pending checkout cancelled"));
     }
 
     @RequestMapping(value = "/payment-callback", method = {RequestMethod.GET, RequestMethod.POST})

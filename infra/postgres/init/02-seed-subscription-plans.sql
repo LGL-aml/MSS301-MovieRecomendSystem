@@ -1,28 +1,36 @@
 -- ============================================================
--- Seed data for subscription plans
--- Run this after the application starts and creates tables via JPA ddl-auto
+-- Seed data for subscription products + selling options
+-- Run after the application creates tables via JPA ddl-auto
 -- ============================================================
 
-INSERT INTO subscription_plans (id, name, slug, duration_months, price, original_price, currency, description, features, is_active, display_order, created_at, updated_at)
+-- Products (features are assigned by SubscriptionPlanSeeder at boot)
+INSERT INTO subscription_plans (id, name, slug, tier, description, is_purchasable, is_active, display_order, created_at, updated_at)
 VALUES
-    (gen_random_uuid(), 'Gói 1 Tháng', '1-month', 1, 79000, 79000, 'VND',
-     'Trải nghiệm nội dung premium trong 1 tháng',
-     '["Xem phim Full HD","Không giới hạn số lượng phim","Xem trên mọi thiết bị"]',
-     true, 1, NOW(), NOW()),
+    (gen_random_uuid(), 'Free', 'free', 'FREE',
+     'Gói miễn phí — xem thử phim bộ (tối đa 2 tập), có quảng cáo',
+     false, true, 1, NOW(), NOW()),
+    (gen_random_uuid(), 'VIP', 'vip', 'VIP',
+     'Gói VIP — Full HD, không quảng cáo, 3 thiết bị',
+     true, true, 10, NOW(), NOW()),
+    (gen_random_uuid(), 'Premium', 'premium', 'PREMIUM',
+     'Gói Premium — kho phim đầy đủ, 5 thiết bị',
+     true, true, 20, NOW(), NOW())
+ON CONFLICT (slug) DO NOTHING;
 
-    (gen_random_uuid(), 'Gói 3 Tháng', '3-months', 3, 199000, 237000, 'VND',
-     'Tiết kiệm 16% so với gói tháng',
-     '["Xem phim Full HD","Không giới hạn số lượng phim","Xem trên mọi thiết bị","Tiết kiệm 16%"]',
-     true, 2, NOW(), NOW()),
-
-    (gen_random_uuid(), 'Gói 6 Tháng', '6-months', 6, 349000, 474000, 'VND',
-     'Tiết kiệm 26% so với gói tháng',
-     '["Xem phim Full HD","Không giới hạn số lượng phim","Xem trên mọi thiết bị","Tiết kiệm 26%","Ưu tiên chất lượng 4K"]',
-     true, 3, NOW(), NOW()),
-
-    (gen_random_uuid(), 'Gói 1 Năm', '1-year', 12, 599000, 948000, 'VND',
-     'Tiết kiệm 37% - Gói tiết kiệm nhất!',
-     '["Xem phim Full HD & 4K","Không giới hạn số lượng phim","Xem trên mọi thiết bị","Tiết kiệm 37%","Ưu tiên chất lượng 4K","Hỗ trợ ưu tiên"]',
-     true, 4, NOW(), NOW())
-
-ON CONFLICT DO NOTHING;
+-- Selling options (pricing independent of features)
+INSERT INTO subscription_plan_prices (id, plan_id, duration_months, price, original_price, discount_percent, currency, is_active, created_at, updated_at)
+SELECT gen_random_uuid(), p.id, v.duration_months, v.price, v.original_price, v.discount_percent, 'VND', true, NOW(), NOW()
+FROM subscription_plans p
+JOIN (VALUES
+    ('vip', 1, 39000::numeric, 39000::numeric, NULL::integer),
+    ('vip', 6, 210600::numeric, 234000::numeric, 10),
+    ('vip', 12, 374400::numeric, 468000::numeric, 20),
+    ('premium', 1, 69000::numeric, 69000::numeric, NULL::integer),
+    ('premium', 6, 372600::numeric, 414000::numeric, 10),
+    ('premium', 12, 662400::numeric, 828000::numeric, 20)
+) AS v(slug, duration_months, price, original_price, discount_percent)
+  ON p.slug = v.slug
+WHERE NOT EXISTS (
+    SELECT 1 FROM subscription_plan_prices spp
+    WHERE spp.plan_id = p.id AND spp.duration_months = v.duration_months
+);

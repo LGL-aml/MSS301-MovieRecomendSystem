@@ -10,12 +10,12 @@ COPY discovery-server/pom.xml discovery-server/
 COPY identity-service/pom.xml identity-service/
 COPY core-service/pom.xml core-service/
 
-RUN apk add --no-cache maven && \
-    mvn dependency:go-offline -pl core-service -am -q 2>/dev/null || true
+RUN apk add --no-cache maven
 
 COPY core-service/src core-service/src
 
-RUN mvn package -pl core-service -am -DskipTests -q
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B package -pl core-service -am -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app

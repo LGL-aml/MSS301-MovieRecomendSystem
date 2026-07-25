@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Query, Request
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -18,7 +20,11 @@ from app.recommendation_service.online_schemas import (
     ImpressionBatchCreate,
     OnlineEventAck,
 )
-from app.recommendation_service.ops_analytics import experiment_analysis, telemetry_health
+from app.recommendation_service.ops_analytics import (
+    experiment_analysis,
+    signal_summary,
+    telemetry_health,
+)
 from app.recommendation_service.service import home_recommendations, similar_recommendations
 
 router = APIRouter(tags=["Online Recommendation Feedback"])
@@ -90,6 +96,24 @@ def get_ops_overview(
 ) -> dict:
     """Admin overview: model + config + KPI + path-mix."""
     return ops_overview(db, window_days=window_days)
+
+
+@router.get("/recommendations/ops/signals")
+def get_signal_summary(
+    window_days: int = Query(default=7, ge=1, le=90),
+    scope: Literal["platform", "movie", "user"] = "platform",
+    entity_id: str | None = Query(default=None, min_length=1, max_length=255),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Signals and model-weight contribution for the platform, one movie or one user."""
+    if scope != "platform" and not entity_id:
+        raise HTTPException(status_code=422, detail="entity_id is required for this scope")
+    return signal_summary(
+        db,
+        window_days=window_days,
+        scope=scope,
+        entity_id=entity_id,
+    )
 
 
 @router.get("/recommendations/ops/experiment")

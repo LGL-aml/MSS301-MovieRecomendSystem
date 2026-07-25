@@ -25,7 +25,6 @@ import com.movie.userservice.service.AuditService;
 import com.movie.userservice.service.ContentAccessService;
 import com.movie.userservice.service.CloudinaryMediaService;
 import com.movie.userservice.service.MovieAdminService;
-import com.movie.userservice.service.MoviePlanLinkService;
 import com.movie.userservice.enums.ContentLifecycleStatus;
 import com.movie.userservice.enums.MovieSyncStatus;
 import com.movie.userservice.enums.PremiumType;
@@ -59,7 +58,6 @@ public class MovieAdminServiceImpl implements MovieAdminService {
     private final MovieCountryRepository movieCountryRepository;
     private final EpisodeRepository episodeRepository;
     private final ContentAccessService contentAccessService;
-    private final MoviePlanLinkService moviePlanLinkService;
     private final AuditService auditService;
     private final CloudinaryMediaService cloudinaryMediaService;
 
@@ -212,6 +210,12 @@ public class MovieAdminServiceImpl implements MovieAdminService {
     public AdminMovieResponse updateMovieById(UUID movieId, UpsertMovieRequest request) {
         Movie movie = movieRepository.findById(movieId)
                 .orElseThrow(() -> new AppException(ErrorCode.CATALOG_NOT_FOUND));
+
+        // Only admin-created movies may have their full metadata edited; synced movies
+        // own their metadata from the source API. Availability/access model is a separate flow.
+        if (effectiveSyncStatus(movie) != MovieSyncStatus.NEVER_SYNCED) {
+            throw new AppException(ErrorCode.SYNCED_MOVIE_NOT_EDITABLE);
+        }
 
         String normalizedSlug = normalizeSlug(request.slug());
         if (!movie.getSlug().equals(normalizedSlug) && movieRepository.existsBySlug(normalizedSlug)) {
@@ -441,7 +445,6 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         if (request.freeEpisodeLimit() != null) movie.setFreeEpisodeLimit(request.freeEpisodeLimit());
         movie.setAvailabilityStartAt(request.availabilityStartAt());
         movie.setAvailabilityEndAt(request.availabilityEndAt());
-        moviePlanLinkService.syncFromPremiumType(movie, request.premiumType());
         LocalDateTime now = LocalDateTime.now();
         if (request.availabilityStartAt() != null && request.availabilityStartAt().isAfter(now)) {
             movie.setVisible(false);
@@ -565,7 +568,6 @@ public class MovieAdminServiceImpl implements MovieAdminService {
         if (request.freeEpisodeLimit() != null) {
             movie.setFreeEpisodeLimit(request.freeEpisodeLimit());
         }
-        moviePlanLinkService.syncFromPremiumType(movie, request.premiumType());
         movie.setRelatedMovieSlug(normalizeNullable(request.relatedMovieSlug()));
     }
 

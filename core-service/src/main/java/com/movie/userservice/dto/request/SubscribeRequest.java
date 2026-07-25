@@ -15,8 +15,12 @@ import java.util.UUID;
 @AllArgsConstructor
 public class SubscribeRequest {
 
-    @NotNull(message = "Plan ID is required")
-    private UUID planId;
+    /**
+     * Selling option id ({@code subscription_plan_prices.id}).
+     * Preferred purchase key — duration and amount come from the price row.
+     */
+    @NotNull(message = "Price ID is required")
+    private UUID priceId;
 
     /**
      * Optional payment gateway override: VNPAY | STRIPE | MOCK.

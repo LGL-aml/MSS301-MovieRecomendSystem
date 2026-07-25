@@ -18,7 +18,11 @@ from app.recommendation_service.online_models import (
     RecommendationImpression,
 )
 from app.recommendation_service.online_repository import ops_overview, path_mix
-from app.recommendation_service.ops_analytics import experiment_analysis, telemetry_health
+from app.recommendation_service.ops_analytics import (
+    experiment_analysis,
+    signal_summary,
+    telemetry_health,
+)
 from app.shared.schemas import MovieMetadata, RecommendationItem, RecommendationResponse
 
 
@@ -97,6 +101,40 @@ def test_ops_overview_includes_model_config_kpi_path_mix(ops_session: Session) -
     assert overview["catalog_engagement"]["detail_views"] == 1
     assert overview["catalog_engagement"]["total"] == 1
     assert overview["ready_status"] in {"ready", "degraded"}
+
+
+def test_signal_summary_filters_scope_and_exposes_weight_rules(ops_session: Session) -> None:
+    for user_id, movie_id, event_type, weight in (
+        ("u1", "movie-a", "like", 4.0),
+        ("u1", "movie-b", "dislike", -3.0),
+        ("u2", "movie-a", "favorite", 6.0),
+    ):
+        ops_session.add(RecommendationEvent(
+            user_id=user_id,
+            movie_id=movie_id,
+            event_type=event_type,
+            event_weight=weight,
+            timestamp=datetime.now(UTC),
+        ))
+    ops_session.commit()
+
+    platform = signal_summary(ops_session, window_days=7)
+    movie = signal_summary(
+        ops_session, window_days=7, scope="movie", entity_id="movie-a"
+    )
+    user = signal_summary(
+        ops_session, window_days=7, scope="user", entity_id="u1"
+    )
+
+    assert platform["total_events"] == 3
+    assert platform["net_weight"] == 7.0
+    assert movie["total_events"] == 2
+    assert movie["unique_users"] == 2
+    assert user["total_events"] == 2
+    assert user["negative_events"] == 1
+    like = next(item for item in platform["signals"] if item["event_type"] == "like")
+    assert like["count"] == 1
+    assert like["weight_rule"] == "+4"
 
 
 def test_experiment_analysis_applies_ctr_guardrail(ops_session: Session, monkeypatch) -> None:
@@ -216,6 +254,17 @@ def test_ops_endpoints_via_http(ops_session: Session, monkeypatch) -> None:
         overview_res = client.get("/recommendations/ops/overview?window_days=7")
         assert overview_res.status_code == 200
         assert "path_mix" in overview_res.json()
+
+        signals_res = client.get(
+            "/recommendations/ops/signals?window_days=7&scope=movie&entity_id=a"
+        )
+        assert signals_res.status_code == 200
+        assert signals_res.json()["scope"] == "movie"
+
+        invalid_signals_res = client.get(
+            "/recommendations/ops/signals?window_days=7&scope=user"
+        )
+        assert invalid_signals_res.status_code == 422
 
         home_res = client.get("/recommendations/ops/debug/home?user_id=u-new&limit=5")
         assert home_res.status_code == 200

@@ -11,6 +11,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -20,14 +21,16 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * Subscription product (e.g. VIP, Premium). Entitlements/features belong here.
+ * Selling options (1 / 6 / 12 months + money) live on {@link SubscriptionPlanPrice}.
+ */
 @Entity
 @Table(name = "subscription_plans")
 @Getter
@@ -41,30 +44,21 @@ public class SubscriptionPlan {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, length = 100)
-    private String name;
-
+    /**
+     * Stable product code (also exposed as API {@code slug} for clients).
+     * Examples: {@code free}, {@code vip}, {@code premium}.
+     */
     @Column(nullable = false, unique = true, length = 50)
     private String slug;
+
+    @Column(nullable = false, length = 100)
+    private String name;
 
     /** Logical tier for comparison / entitlement grouping (FREE / VIP / PREMIUM). */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'VIP'")
     @Builder.Default
     private PlanTier tier = PlanTier.VIP;
-
-    @Column(name = "duration_months", nullable = false)
-    private Integer durationMonths;
-
-    @Column(nullable = false, precision = 12, scale = 2)
-    private BigDecimal price;
-
-    @Column(name = "original_price", precision = 12, scale = 2)
-    private BigDecimal originalPrice;
-
-    @Column(length = 10, nullable = false, columnDefinition = "varchar(10) default 'VND'")
-    @Builder.Default
-    private String currency = "VND";
 
     @Column(columnDefinition = "TEXT")
     private String description;
@@ -84,9 +78,19 @@ public class SubscriptionPlan {
     @Builder.Default
     private Integer displayOrder = 0;
 
+    /**
+     * Use {@link Set} (not List/bag) so Hibernate can fetch features + prices together
+     * without MultipleBagFetchException.
+     */
     @OneToMany(mappedBy = "plan", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id ASC")
     @Builder.Default
-    private List<SubscriptionPlanFeature> planFeatures = new ArrayList<>();
+    private Set<SubscriptionPlanFeature> planFeatures = new LinkedHashSet<>();
+
+    @OneToMany(mappedBy = "plan", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("durationMonths ASC")
+    @Builder.Default
+    private Set<SubscriptionPlanPrice> prices = new LinkedHashSet<>();
 
     /** Movies this plan is allowed to unlock (N-N). Inverse side of Movie.allowedPlans. */
     @ManyToMany(mappedBy = "allowedPlans")
@@ -101,6 +105,15 @@ public class SubscriptionPlan {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    /** Alias for product code — matches enterprise schema naming. */
+    public String getCode() {
+        return slug;
+    }
+
+    public void setCode(String code) {
+        this.slug = code;
+    }
+
     public void clearPlanFeatures() {
         planFeatures.clear();
     }
@@ -108,5 +121,10 @@ public class SubscriptionPlan {
     public void addPlanFeature(SubscriptionPlanFeature planFeature) {
         planFeatures.add(planFeature);
         planFeature.setPlan(this);
+    }
+
+    public void addPrice(SubscriptionPlanPrice price) {
+        prices.add(price);
+        price.setPlan(this);
     }
 }

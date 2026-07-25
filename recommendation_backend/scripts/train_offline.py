@@ -120,6 +120,7 @@ def save_model(
     movie_mapping: dict[str, int],
     dataset_version: str,
     dataset_num_interactions: int,
+    dataset_quality: dict,
     best_epoch: int,
     best_ndcg: float,
     artifacts_dir: Path,
@@ -143,6 +144,7 @@ def save_model(
         )
         for user_id in user_mapping
     )
+    contains_bootstrap_events = bool(dataset_quality.get("contains_bootstrap_events", False))
 
     manifest = {
         "model_name": "lightgcn",
@@ -156,6 +158,8 @@ def save_model(
         "data_quality": {
             "num_interactions": dataset_num_interactions,
             "contains_synthetic_users": contains_synthetic_users,
+            "contains_bootstrap_events": contains_bootstrap_events,
+            "bootstrap_event_count": int(dataset_quality.get("bootstrap_event_count", 0)),
         },
         "best_epoch": best_epoch,
         "best_val_ndcg10": round(best_ndcg, 6),
@@ -246,7 +250,10 @@ def main() -> None:
     # Build adjacency
     print("[2/4] Building normalized adjacency matrix ...")
     adjacency = build_normalized_adjacency(train, num_users, num_movies)
-    print(f"      Adjacency: {num_users + num_movies:,} nodes, {adjacency.nnz():,} non-zeros")
+    print(
+        f"      Adjacency: {num_users + num_movies:,} nodes, "
+        f"{adjacency._nnz():,} non-zeros"
+    )
 
     # Positive pairs & lookup structures
     pos_pairs = list(zip(train["user_index"].tolist(), train["movie_index"].tolist()))
@@ -326,7 +333,9 @@ def main() -> None:
 
     artifact_dir = save_model(
         model, adjacency, args, user_mapping, movie_mapping,
-        dataset_version, dataset_num_interactions, best_epoch, best_ndcg, artifacts_dir,
+        dataset_version, dataset_num_interactions,
+        dataset_manifest.get("data_quality", {}),
+        best_epoch, best_ndcg, artifacts_dir,
     )
 
     print(f"\nModel saved: {artifact_dir}")

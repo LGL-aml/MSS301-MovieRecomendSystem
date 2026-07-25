@@ -70,6 +70,8 @@ class MovieSearchRepositoryTest {
         assertFalse(sql.getValue().contains(maliciousKeyword));
         assertFalse(sql.getValue().contains(maliciousCategory));
         assertTrue(sql.getValue().contains("ORDER BY relevance DESC"));
+        assertTrue(sql.getValue().contains("lifecycle_status = 'PUBLISHED'"));
+        assertTrue(sql.getValue().contains("availability_end_at > CURRENT_TIMESTAMP"));
         assertEquals(maliciousKeyword, parameters.getValue().getValue("keyword"));
         assertEquals(List.of(maliciousCategory), parameters.getValue().getValue("categories"));
     }

@@ -74,7 +74,7 @@ public class MeilisearchSearchRepository {
             if (total == 0) {
                 meterRegistry.counter("lauphim_search_zero_results_total", "backend", "meilisearch").increment();
             }
-            return new MovieSearchPage(hits, total);
+            return new MovieSearchPage(hits, total, "meilisearch", false);
         } catch (RuntimeException exception) {
             indexManager.markUnavailable(exception);
             meterRegistry.counter("lauphim_search_requests_total", "backend", "meilisearch", "outcome", "error")
@@ -89,7 +89,7 @@ public class MeilisearchSearchRepository {
 
     private String filters(MovieSearchQuery query) {
         List<String> filters = new ArrayList<>();
-        filters.add("is_visible = true");
+        filters.add("is_publicly_available = true");
         if (!query.categories().isEmpty()) {
             String categories = query.categories().stream()
                     .map(this::quoted)

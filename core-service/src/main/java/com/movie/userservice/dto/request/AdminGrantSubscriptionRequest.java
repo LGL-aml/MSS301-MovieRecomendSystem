@@ -21,7 +21,15 @@ public class AdminGrantSubscriptionRequest {
     @JsonProperty("plan_id")
     private UUID planId;
 
-    /** Override plan duration; defaults to plan.durationMonths * 30 days approx via months. */
+    /**
+     * Optional selling-option duration. When {@code days} is absent, grant length =
+     * this many months (defaults to 1 when neither is set).
+     */
+    @Min(1)
+    @JsonProperty("duration_months")
+    private Integer durationMonths;
+
+    /** Override grant length in days; takes precedence over duration_months. */
     @Min(1)
     private Integer days;
 }

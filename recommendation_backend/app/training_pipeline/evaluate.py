@@ -176,13 +176,19 @@ def _safe_read_json(path: Path) -> dict:
 def _write_evaluation(model_dir: Path, result: dict) -> None:
     if not model_dir.exists():
         return
-    write_json(model_dir / "evaluation.json", result)
-    manifest_path = model_dir / "manifest.json"
-    if manifest_path.exists():
-        manifest = read_json(manifest_path)
-        manifest["metrics"] = result["metrics"]
-        manifest["evaluation_file"] = str(model_dir / "evaluation.json")
-        write_json(manifest_path, manifest)
+    targets = [model_dir]
+    model_version = str(result.get("model_version", ""))
+    version_dir = model_dir.parent / model_version
+    if model_dir.name == "latest" and model_version and version_dir.exists():
+        targets.append(version_dir)
+    for target in targets:
+        write_json(target / "evaluation.json", result)
+        manifest_path = target / "manifest.json"
+        if manifest_path.exists():
+            manifest = read_json(manifest_path)
+            manifest["metrics"] = result["metrics"]
+            manifest["evaluation_file"] = str(target / "evaluation.json")
+            write_json(manifest_path, manifest)
 
 
 def _validate_manifest_match(

@@ -10,6 +10,8 @@ public interface AdminRecommendationsService {
 
     Map<String, Object> getPathMix(int windowDays);
 
+    Map<String, Object> getSignals(int windowDays, String scope, String entityId);
+
     Map<String, Object> debugHome(String userId, int limit);
 
     Map<String, Object> debugSimilar(String movieId, int limit);
@@ -19,6 +21,10 @@ public interface AdminRecommendationsService {
     Map<String, Object> getModelVersions();
 
     Map<String, Object> getModelAudits(int limit);
+
+    Map<String, Object> getModelTraining();
+
+    Map<String, Object> startModelTraining(String reason, String actorId);
 
     Map<String, Object> reloadModel(String actorId);
 

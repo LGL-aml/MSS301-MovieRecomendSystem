@@ -7,7 +7,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 @Data
@@ -20,23 +19,21 @@ public class AdminPlanResponse {
     private String name;
     private String slug;
 
+    @JsonProperty("code")
+    public String getCode() {
+        return slug;
+    }
+
     private PlanTier tier;
 
-    @JsonProperty("duration_months")
-    private Integer durationMonths;
-
-    private BigDecimal price;
-
-    @JsonProperty("original_price")
-    private BigDecimal originalPrice;
-
-    private String currency;
     private String description;
 
     private List<PlanFeatureValueResponse> features;
 
     @JsonProperty("feature_labels")
     private List<String> featureLabels;
+
+    private List<SubscriptionPlanPriceResponse> prices;
 
     @JsonProperty("is_purchasable")
     private boolean isPurchasable;
@@ -46,9 +43,6 @@ public class AdminPlanResponse {
 
     @JsonProperty("display_order")
     private Integer displayOrder;
-
-    @JsonProperty("discount_percent")
-    private Integer discountPercent;
 
     @JsonProperty("created_at")
     private String createdAt;

@@ -29,6 +29,8 @@ import com.movie.userservice.search.MovieSearchRepository;
 import com.movie.userservice.search.MovieSearchRepository.MovieSearchPage;
 import com.movie.userservice.search.MovieSearchRepository.MovieSearchQuery;
 import com.movie.userservice.search.MovieSearchRepository.SearchIndexUnavailableException;
+import com.movie.userservice.enums.ContentLifecycleStatus;
+import com.movie.userservice.util.MoviePublicationPolicy;
 import com.movie.userservice.search.meili.MeilisearchSearchRepository;
 import com.movie.userservice.search.meili.MeilisearchUnavailableException;
 import com.movie.userservice.search.metarank.MetarankClient;
@@ -278,6 +280,16 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
 
             // Must be visible
             predicates.add(cb.isTrue(root.get("isVisible")));
+            predicates.add(cb.or(
+                    cb.isNull(root.get("lifecycleStatus")),
+                    cb.equal(root.get("lifecycleStatus"), ContentLifecycleStatus.PUBLISHED)));
+            LocalDateTime now = LocalDateTime.now();
+            predicates.add(cb.or(
+                    cb.isNull(root.get("availabilityStartAt")),
+                    cb.lessThanOrEqualTo(root.get("availabilityStartAt"), now)));
+            predicates.add(cb.or(
+                    cb.isNull(root.get("availabilityEndAt")),
+                    cb.greaterThan(root.get("availabilityEndAt"), now)));
 
             // Keyword filter
             if (!normalizedKeyword.isEmpty()) {
@@ -394,6 +406,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
             Map<UUID, Movie> moviesById = movieRepository.findAllById(
                             result.hits().stream().map(MovieSearchRepository.MovieSearchHit::movieId).toList())
                     .stream()
+                    .filter(movie -> MoviePublicationPolicy.isPubliclyAvailable(movie, LocalDateTime.now()))
                     .collect(Collectors.toMap(Movie::getId, movie -> movie));
             return result.hits().stream()
                     .map(hit -> moviesById.get(hit.movieId()))
@@ -459,6 +472,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         List<Movie> candidates = ids.stream()
                 .map(moviesById::get)
                 .filter(java.util.Objects::nonNull)
+                .filter(movie -> MoviePublicationPolicy.isPubliclyAvailable(movie, LocalDateTime.now()))
                 .toList();
         UUID searchRequestId = UUID.randomUUID();
         UUID userId = getCurrentUserId();
@@ -499,7 +513,9 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
                         normalizedPage,
                         totalPages),
                 searchRequestId,
-                reranked.source());
+                reranked.source(),
+                result.backend(),
+                result.degraded());
     }
 
     private MovieSearchPage searchWithFallback(MovieSearchQuery query) {
@@ -507,7 +523,7 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
             return meilisearchSearchRepository.search(query);
         } catch (MeilisearchUnavailableException exception) {
             log.warn("Meilisearch unavailable; using PostgreSQL search fallback: {}", exception.getMessage());
-            return movieSearchRepository.search(query);
+            return movieSearchRepository.search(query).asFallback();
         }
     }
 
@@ -543,11 +559,8 @@ public class MovieCatalogServiceImpl implements MovieCatalogService {
         boolean requiresSubscription = effectivePremiumType != PremiumType.FREE;
         Boolean userHasAccess = null;
         if (currentUserId != null) {
-            userHasAccess = switch (effectivePremiumType) {
-                case VIP, FREEMIUM -> contentAccessService.hasVipAccess(currentUserId);
-                case PREMIUM -> contentAccessService.hasPremiumAccess(currentUserId);
-                case FREE -> true;
-            };
+            // Same gate as the stream token endpoint (ContentAccessService) so UI and playback never disagree.
+            userHasAccess = contentAccessService.hasPlanAccess(currentUserId, effectivePremiumType);
         }
 
         String firstEpisodeStreamUrl = null;

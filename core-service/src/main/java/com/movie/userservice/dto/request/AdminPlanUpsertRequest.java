@@ -3,15 +3,14 @@ package com.movie.userservice.dto.request;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.movie.userservice.enums.PlanTier;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
 import lombok.Data;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Create requires name/slug/tier/duration/price (validated in service).
+ * Create requires name/slug/tier (validated in service).
  * Update is partial: null / omitted fields keep existing values.
+ * Pricing belongs on {@link #prices}, not on the plan product.
  */
 @Data
 public class AdminPlanUpsertRequest {
@@ -22,18 +21,6 @@ public class AdminPlanUpsertRequest {
 
     private PlanTier tier;
 
-    @Min(1)
-    @JsonProperty("duration_months")
-    private Integer durationMonths;
-
-    @Min(0)
-    private BigDecimal price;
-
-    @JsonProperty("original_price")
-    private BigDecimal originalPrice;
-
-    private String currency;
-
     private String description;
 
     /**
@@ -42,6 +29,13 @@ public class AdminPlanUpsertRequest {
      */
     @Valid
     private List<PlanFeatureAssignmentRequest> features;
+
+    /**
+     * When present (including empty list), syncs selling options.
+     * When null on update, existing prices are left unchanged.
+     */
+    @Valid
+    private List<AdminPlanPriceUpsertRequest> prices;
 
     @JsonProperty("is_purchasable")
     private Boolean isPurchasable;

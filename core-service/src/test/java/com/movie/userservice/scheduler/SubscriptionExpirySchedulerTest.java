@@ -58,7 +58,7 @@ class SubscriptionExpirySchedulerTest {
         SubscriptionPlan plan = SubscriptionPlan.builder()
                 .id(UUID.randomUUID())
                 .name("Gói Premium 1 Tháng")
-                .slug("premium-1-month")
+                .slug("premium")
                 .build();
 
         expiringSub = UserSubscription.builder()

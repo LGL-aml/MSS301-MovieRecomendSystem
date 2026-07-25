@@ -21,6 +21,9 @@ public class UserSubscriptionResponse {
     @JsonProperty("plan_slug")
     private String planSlug;
 
+    /** Logical tier of the effective plan (FREE / VIP / PREMIUM) — lets the FE explain renew vs upgrade vs downgrade. */
+    private String tier;
+
     @JsonProperty("start_date")
     private String startDate;
 

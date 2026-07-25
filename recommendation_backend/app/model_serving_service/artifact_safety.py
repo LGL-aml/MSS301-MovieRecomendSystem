@@ -68,5 +68,7 @@ def artifact_safety_problems(
     ) or any(str(user_id).lower().startswith(SYNTHETIC_USER_PREFIXES) for user_id in user_mapping)
     if config.promotion_reject_synthetic_users and contains_synthetic:
         problems.append("artifact contains seeded/synthetic user identifiers")
+    if bool(quality.get("contains_bootstrap_events", False)):
+        problems.append("artifact contains development bootstrap interactions")
 
     return problems
